@@ -1,0 +1,15 @@
+Layer	Choice	Why
+App framework	Expo (SDK 58) + TypeScript	Gives you EAS cloud builds, so you can make an APK without Android Studio. TypeScript matches your backend and web app.
+Navigation	Expo Router (stack + bottom tabs)	The brief requires stack or tab navigation. File-based routes make auth gating simple, because logged-out users only see the (auth) group.
+Server state	TanStack Query	Handles loading and error states, caching, retries and optimistic updates. That covers the "efficient async handling" and "prevent unnecessary re-renders" marks.
+Global state	React Context (auth, currency)	You already know it from the web app, and it's easy to explain in the viva.
+Token storage	expo-secure-store	Stores the refresh token in the phone's encrypted storage. This is the standard native replacement for cookies.
+Forms	react-hook-form + Zod	Validation matches your backend's Zod rules, and you avoid re-render-heavy form state.
+Charts	react-native-gifted-charts	Recharts is browser-only. This works natively.
+Lists	FlatList	Scores well on "fast list rendering" when you add keyExtractor and React.memo rows.
+Styling	StyleSheet + a theme file	No extra library to learn or explain. Your web colors and fonts go into one place.
+Native features	expo-camera/expo-image-picker, expo-local-authentication, expo-notifications, expo-speech-recognition, @react-native-community/netinfo	These are the camera receipt scan, biometric lock, reminders, voice entry and offline queue ideas, and they earn the creativity marks.
+Builds	EAS (development build + preview APK)	The development build is needed for voice recognition. The APK is what you submit.
+Backend	Express + MongoDB Atlas + Mongoose (already built)	Unchanged.
+Auth	JWT access token + rotating refresh token	Short-lived access tokens, and refresh tokens that can be revoked. Reusing a stolen one revokes every session.
+Hosting	Vercel (serverless Express)	Free, deploys on every git push, and gives you HTTPS, which Android release builds require.

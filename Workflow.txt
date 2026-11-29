@@ -1,0 +1,99 @@
+Phase 1: Foundation
+
+Step 1. Install the core libraries
+
+powershell
+npm install react-hook-form zod @hookform/resolvers
+npx expo install expo-secure-store @react-native-community/netinfo expo-haptics
+npm install @tanstack/react-query
+
+Commit: chore: add core dependencies
+
+Step 2. Folders, theme and app identity
+
+Create src/theme/ (colors and fonts from your web app), src/api/, src/context/, src/hooks/ and src/components/. In app.json, set the app name, slug, scheme and android.package (for example com.lasandisal.pennywise). Then link the project to EAS:
+
+powershell
+eas init
+
+Commit: feat: add theme tokens and app configuration
+
+Step 3. API client with silent refresh
+
+A fetch wrapper that:
+
+always sends x-client: mobile and a 15 to 20 second timeout (for Vercel cold starts)
+attaches the access token
+on a 401, refreshes once (single-flight, so concurrent requests share one refresh) and saves the new refresh token to SecureStore immediately
+logs the user out if the refresh fails
+
+Commit: feat(api): add client with token refresh and secure storage
+
+Step 4. AuthContext and route gating
+
+Add QueryClientProvider and AuthProvider in src/app/_layout.tsx. Logged-out users only see the (auth) group, and logged-in users get (tabs). Restore the session from SecureStore on launch, with a splash screen while it loads.
+
+Commit: feat(auth): add auth context and protected routes
+
+Step 5. Auth screens
+
+Build login, register, email OTP verify, forgot password and reset password with react-hook-form and Zod. Show loading and error states on each.
+
+Commit: one per screen, such as feat(auth): add login screen.
+
+Phase 2: Core features
+
+Step 6. Transactions CRUD. Add TanStack Query hooks for list, create, update and delete (with optimistic updates). Build a FlatList screen with search, filters, pull-to-refresh and swipe-to-delete, plus an add/edit screen and an empty state.
+
+Step 7. Dashboard. Use your copied stats.ts for monthly totals, and react-native-gifted-charts for the category chart.
+
+Step 8. Profile and settings. Add the currency choice, logout and logout-all.
+
+Build the first APK now. Do it right after step 8, not at the end. Early builds catch problems while you have time to fix them.
+
+Phase 3: Extras for creativity marks
+
+Do these in this order and commit each one:
+
+Biometric lock (expo-local-authentication)
+Daily reminder (expo-notifications)
+Receipt scan with camera, resized first (expo-image-picker, expo-image-manipulator) sent to /receipts/parse
+Voice entry (needs the development build)
+Offline queue with NetInfo
+CSV export and share, plus haptics
+Phase 4: EAS builds
+
+eas build:configure creates eas.json. Use profiles like these:
+
+json
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://pennywise-backend.vercel.app" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://pennywise-backend.vercel.app" }
+    }
+  }
+}
+
+Set env in eas.json. Your .env is gitignored, so the cloud build wouldn't have your API URL and the APK would fail to reach the backend.
+
+Then build:
+
+powershell
+eas build --profile development --platform android
+npx expo start --dev-client
+eas build --profile preview --platform android
+
+Install the development APK on your phone once, and from then on it behaves like Expo Go with your native modules.
+
+Phase 5: Submission
+README: description, features, tech stack, setup and run steps, the backend link, screenshots, and a link to your APK.
+APK: upload it to a GitHub Release or share the EAS build link.
+Commit history: use messages like feat:, fix: and docs:, one per feature.
