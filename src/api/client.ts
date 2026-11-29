@@ -1,0 +1,100 @@
+/**
+ * Pennywise API client.
+ *
+ * Thin fetch wrapper over the backend (Vercel serverless Express). Auth tokens live
+ * in memory; the refresh token is persisted in expo-secure-store by AuthContext.
+ * This file is intentionally small — wire it to the real base URL once the backend
+ * URL is known.
+ */
+
+import { SecureStore } from '../utils/secureStore'
+
+export class ApiError extends Error {
+  constructor(message: string, public status?: number) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pennywise-api.vercel.app/api'
+
+async function request<T = unknown>(
+  path: string,
+  { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  }
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  } else {
+    const stored = await SecureStore.getItem('accessToken')
+    if (stored) {
+      headers.Authorization = `Bearer ${stored}`
+    }
+  }
+
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+
+  if (!response.ok) {
+    const message = (await response.json().catch(() => ({})) as { message?: string })
+      .message || `Request failed (${response.status})`
+    throw new ApiError(message, response.status)
+  }
+
+  return (await response.json()) as T
+}
+
+export const api = {
+  me: () => request<{ user: { _id: string; name: string; email: string; role: string } }>('/auth/me'),
+  login: (email: string, password: string) =>
+    request<{ token: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/login', {
+      method: 'POST',
+      body: { email, password },
+    }),
+  register: (name: string, email: string, password: string) =>
+    request<{ token: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/register', {
+      method: 'POST',
+      body: { name, email, password },
+    }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string }) => {
+    const search = new URLSearchParams()
+    if (params?.page) search.set('page', String(params.page))
+    if (params?.limit) search.set('limit', String(params.limit))
+    if (params?.type) search.set('type', params.type)
+    if (params?.category) search.set('category', params.category)
+    if (params?.from) search.set('from', params.from)
+    if (params?.to) search.set('to', params.to)
+    return request<{ items: unknown[]; pagination: { total: number; totalPages: number } }>(`/transactions?${search}`)
+  },
+  createTransaction: (input: unknown) => request('/transactions', { method: 'POST', body: input }),
+  activity: (params?: { page?: number; limit?: number }) => {
+    const search = new URLSearchParams()
+    if (params?.page) search.set('page', String(params.page))
+    if (params?.limit) search.set('limit', String(params.limit))
+    return request<{ items: unknown[]; pagination: { total: number; totalPages: number } }>(`/activity?${search}`)
+  },
+}
+
+export function setToken(token: string | null) {
+  if (token) {
+    void SecureStore.setItem('accessToken', token)
+  } else {
+    void SecureStore.deleteItem('accessToken')
+  }
+}
+
+export function getToken() {
+  return SecureStore.getItem('accessToken')
+}
+
+export function clearTokens() {
+  void SecureStore.deleteItem('accessToken')
+  void SecureStore.deleteItem('refreshToken')
+}

@@ -18,6 +18,8 @@ eas init
 
 Commit: feat: add theme tokens and app configuration
 
+==========================
+
 Step 3. API client with silent refresh
 
 A fetch wrapper that:

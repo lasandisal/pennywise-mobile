@@ -1,1 +1,4 @@
-/** Context layer placeholder — AuthContext and CurrencyContext live here. */
+/** Context providers re-exported for convenience. */
+
+export { AuthProvider, useAuth } from './AuthContext'
+export { CurrencyProvider, useCurrency } from './CurrencyContext'

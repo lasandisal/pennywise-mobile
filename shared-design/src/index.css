@@ -1,0 +1,460 @@
+@import 'tailwindcss';
+
+/* ─────────────────────────────────────────────────────────────
+   Pennywise — "tea-stained paper"
+   A worn journal on a writing desk: parchment, sepia ink,
+   rust for expenses, sage for income. Never pure white or black.
+   ───────────────────────────────────────────────────────────── */
+
+@theme {
+  --color-parchment: #f4ecd8;
+  --color-parchment-deep: #ece0c4;
+  --color-cream: #fbf6ea;
+  --color-tea: #e8d9b5;
+  --color-ink: #3b2f2f;
+  --color-ink-soft: #6b5b56;
+  --color-rust: #b5543a;
+  --color-rust-text: #9c4a32;
+  --color-sage: #7c8b6a;
+  --color-sage-text: #5f6d50;
+  --color-mustard: #d9a441;
+  --color-dusty: #5b7c8d;
+  --color-dusty-text: #456276;
+
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body: 'Special Elite', 'Courier New', Courier, monospace;
+  --font-hand: 'Caveat', 'Segoe Script', cursive;
+
+  --shadow-paper: 2px 3px 12px rgb(59 47 47 / 0.12);
+  --shadow-paper-lift: 3px 6px 18px rgb(59 47 47 / 0.2);
+}
+
+/* ── base ──────────────────────────────────────────────────── */
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--color-parchment);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-rust-text);
+  outline-offset: 3px;
+}
+
+/* ── the desk: paper grain, tea stains, vignette ───────────── */
+
+.paper {
+  position: relative;
+  background-color: var(--color-parchment);
+  background-image:
+    radial-gradient(
+      ellipse 60% 40% at 18% 8%,
+      rgb(217 164 65 / 0.07),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 85% 88%,
+      rgb(181 84 58 / 0.06),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 40% 30% at 92% 18%,
+      rgb(124 139 106 / 0.05),
+      transparent 70%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+/* darkened edges — the page curls away from the light */
+.vignette::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  box-shadow: inset 0 0 140px 40px rgb(59 47 47 / 0.14);
+}
+
+/* ── page furniture ────────────────────────────────────────── */
+
+/* double border: one solid line plus one dashed "stitched" line inside it */
+.double-border {
+  position: relative;
+  border: 1.5px solid var(--color-ink);
+  outline: 1px dashed rgb(59 47 47 / 0.45);
+  outline-offset: -7px;
+}
+
+/* Horizontal mobile navigation stays swipeable without showing a browser-sized
+   scrollbar that competes with the journal styling. Keyboard scrolling still works. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* hand-drawn wavy underline beneath a main heading */
+.waveline {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='6' viewBox='0 0 120 6'%3E%3Cpath d='M0 3 Q 15 0 30 3 T 60 3 T 90 3 T 120 3' fill='none' stroke='%23B5543A' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: 0 100%;
+  padding-bottom: 10px;
+}
+
+/* dashed dividers instead of straight rules */
+.dotted-rule {
+  border: 0;
+  border-top: 1.5px dashed rgb(59 47 47 / 0.35);
+}
+
+/* ── washi tape: zig-zag ends, translucent, slight rotation ── */
+
+.washi {
+  position: relative;
+  display: inline-block;
+  padding: 0.3rem 0.9rem;
+  font-family: var(--font-hand);
+  font-size: 1rem;
+  line-height: 1.1;
+  opacity: 0.82;
+  box-shadow: 0 1px 3px rgb(59 47 47 / 0.18);
+  clip-path: polygon(
+    4% 0%,
+    96% 2%,
+    100% 20%,
+    97% 45%,
+    100% 70%,
+    96% 100%,
+    4% 98%,
+    0% 72%,
+    3% 46%,
+    0% 22%
+  );
+}
+
+.washi-mustard {
+  background: rgb(217 164 65 / 0.62);
+}
+.washi-dusty {
+  background: rgb(91 124 141 / 0.55);
+}
+.washi-sage {
+  background: rgb(124 139 106 / 0.55);
+}
+.washi-rust {
+  background: rgb(181 84 58 / 0.55);
+}
+
+/* ── paper card: slight rotation, lifted on hover ──────────── */
+
+.paper-card {
+  background-color: var(--color-cream);
+  border: 1px solid rgb(59 47 47 / 0.22);
+  border-radius: 2px;
+  box-shadow: var(--shadow-paper);
+  transform: rotate(var(--tilt, 0deg));
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.paper-card:hover {
+  transform: rotate(0deg) translateY(-3px);
+  box-shadow: var(--shadow-paper-lift);
+}
+
+/* ── rubber stamp category badge ───────────────────────────── */
+
+.stamp {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.85;
+  transform: rotate(-2.5deg);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+
+.stamp-locked {
+  opacity: 0.28;
+  border-style: dashed;
+  filter: grayscale(0.4);
+}
+
+.wax-seal.listening {
+  animation: seal-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes seal-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+/* ── inputs: underlined like writing lines ─────────────────── */
+
+.ink-input {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px dashed rgb(59 47 47 / 0.45);
+  padding: 0.4rem 0.15rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--color-ink);
+  transition: border-color 160ms ease;
+}
+
+.ink-input::placeholder {
+  color: rgb(107 91 86 / 0.55);
+  font-family: var(--font-hand);
+  font-size: 1.05rem;
+}
+
+.ink-input:hover {
+  border-bottom-color: rgb(59 47 47 / 0.7);
+}
+
+.ink-input:focus {
+  outline: none;
+  border-bottom: 2px solid var(--color-rust-text);
+}
+
+.ink-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.month-picker {
+  max-width: 11rem;
+  cursor: pointer;
+  border: 0;
+  border-bottom: 1px dashed rgb(141 77 52 / 0.55);
+  background: transparent;
+  padding: 0.15rem 0.25rem;
+  text-align: center;
+}
+
+.month-picker:focus {
+  outline: 2px dashed var(--color-rust-text);
+  outline-offset: 4px;
+}
+
+.month-picker:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ink-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%233B2F2F' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.35rem center;
+  padding-right: 1.6rem;
+}
+
+/* ── buttons: ticket-stub / wax-seal ───────────────────────── */
+
+.ink-btn {
+  position: relative;
+  font-family: var(--font-body);
+  letter-spacing: 0.04em;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 3px;
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+  padding: 0.55rem 1.25rem;
+  cursor: pointer;
+  box-shadow: var(--shadow-paper);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+  /* notched ticket-stub ends */
+  clip-path: polygon(
+    6px 0,
+    calc(100% - 6px) 0,
+    100% 50%,
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0 50%
+  );
+}
+
+.ink-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-paper-lift);
+}
+
+.ink-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ink-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ink-btn-primary {
+  background-color: var(--color-rust);
+  border-color: var(--color-rust-text);
+  color: var(--color-cream);
+}
+
+.ink-btn-primary:hover:not(:disabled) {
+  background-color: #a54b33;
+}
+
+/* wax seal — a round, slightly pressed button */
+.wax-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  border: 2px solid var(--color-rust-text);
+  background:
+    radial-gradient(circle at 34% 30%, #c96a4e, var(--color-rust) 58%, #8f3f2b);
+  color: var(--color-cream);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  box-shadow:
+    inset 0 2px 4px rgb(255 255 255 / 0.25),
+    0 3px 6px rgb(59 47 47 / 0.3);
+  transition: transform 140ms ease;
+}
+
+.wax-seal:hover:not(:disabled) {
+  transform: rotate(-6deg) scale(1.05);
+}
+
+.wax-seal:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ── polaroid frame for charts ─────────────────────────────── */
+
+.polaroid {
+  background-color: #fdfbf4;
+  border: 1px solid rgb(59 47 47 / 0.18);
+  border-bottom: 12px solid #fdfbf4; /* thicker bottom border */
+  box-shadow: var(--shadow-paper);
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+
+.polaroid:hover {
+  transform: translateY(-3px) rotate(0.5deg);
+  box-shadow: var(--shadow-paper-lift);
+}
+
+/* ── sticky note ───────────────────────────────────────────── */
+
+.sticky-note {
+  background-color: #f6e3b4;
+  border: 1.5px dashed var(--color-rust-text);
+  box-shadow: var(--shadow-paper);
+  transform: rotate(-0.6deg);
+}
+
+/* ── diamond ornament at page corners ──────────────────────── */
+
+.ornament {
+  color: var(--color-rust);
+  font-size: 0.7rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+/* ── motion ────────────────────────────────────────────────── */
+
+@keyframes page-turn {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(-6deg) translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) rotate(-4deg) scale(0.97);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(3px) rotate(0.8deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes settle {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.page-turn {
+  animation: page-turn 420ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+
+.drop-in {
+  animation: drop-in 460ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+}
+
+/* keep motion subtle for anyone who asked for less of it */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── small helpers ─────────────────────────────────────────── */
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
