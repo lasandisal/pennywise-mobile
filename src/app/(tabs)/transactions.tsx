@@ -3,7 +3,7 @@
  * Mirrors the web app's TransactionList.
  */
 
-import { useCallback, useMemo, useState, Fragment } from 'react'
+import { useMemo, useState, Fragment } from 'react'
 import {
   ScrollView,
   View,
@@ -11,9 +11,7 @@ import {
   StatusBar,
   FlatList,
   TextInput,
-  Platform,
 } from 'react-native'
-import { useRouter } from 'expo-router'
 
 import { useCurrency } from '@/context/CurrencyContext'
 import {
@@ -21,7 +19,6 @@ import {
   InkButton,
   Stamp,
   EmptyState,
-  StickyNote,
 } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import type { Transaction } from '@/types'
@@ -34,21 +31,12 @@ type TransactionListProps = {
 }
 
 export default function TransactionsScreen({ entries, loading }: TransactionListProps) {
-  const router = useRouter()
   const { money } = useCurrency()
 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
-  const [categoryFilter, setCategoryFilter] = useState('')
+  const [categoryFilter] = useState('')
   const [searchText, setSearchText] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
-
-  const categories = useMemo(() => {
-    const cats = new Set<string>()
-    for (const entry of entries) {
-      cats.add(entry.category)
-    }
-    return [...cats].sort()
-  }, [entries])
 
   const visible = useMemo(
     () =>

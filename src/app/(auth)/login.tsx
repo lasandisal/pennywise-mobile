@@ -102,7 +102,7 @@ export default function LoginScreen() {
               </StickyNote>
             ) : null}
 
-            <form onSubmit={handleSubmit(onSubmit)} style={{ gap: spacing.md }}>
+            <View style={{ gap: spacing.md }}>
               <View style={{ gap: spacing.sm }}>
                 <Text style={{
                   fontFamily: fonts.systemHand,
@@ -177,12 +177,12 @@ export default function LoginScreen() {
 
               <InkButton
                 variant="primary"
-                onPress={() => void handleSubmit(onSubmit)(undefined as any)}
+                onPress={() => handleSubmit(onSubmit)()}
                 disabled={signingIn}
               >
                 {signingIn ? '…' : 'Sign in'}
               </InkButton>
-            </form>
+            </View>
 
             <View style={{ marginTop: spacing.lg, gap: spacing.sm, alignItems: 'center' }}>
               <Text style={{

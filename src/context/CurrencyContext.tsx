@@ -26,8 +26,6 @@ import {
   type CurrencyCode,
 } from '../utils/money'
 
-const STORAGE_KEY = 'pennywise.currency'
-
 interface CurrencyContextValue {
   /** Every figure on screen is shown in this currency. */
   display: CurrencyCode
@@ -47,11 +45,6 @@ interface CurrencyContextValue {
 }
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null)
-
-function readStoredCurrency(): CurrencyCode {
-  // On first render before secure store is available, fall back to base.
-  return BASE_CURRENCY
-}
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [display, setDisplayState] = useState<CurrencyCode>(BASE_CURRENCY)
@@ -81,7 +74,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       formatValue: (major: number) =>
         `${CURRENCIES[display].symbol}${major.toFixed(2)}`,
     }
-  }, [display])
+  }, [display, setDisplay])
 
   return (
     <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>

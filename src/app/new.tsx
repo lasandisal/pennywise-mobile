@@ -57,8 +57,6 @@ export default function NewEntryScreen({ saving, onCancelEdit }: NewEntryProps =
   const [type, setType] = useState<TransactionType>('expense')
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
-
   const {
     register,
     handleSubmit,

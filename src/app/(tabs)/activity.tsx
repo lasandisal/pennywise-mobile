@@ -3,7 +3,7 @@
  * Mirrors the web app's ActivityPage.
  */
 
-import { useEffect, useState, Fragment } from 'react'
+import { useState, Fragment } from 'react'
 import {
   ScrollView,
   View,
@@ -38,25 +38,7 @@ const LABELS: Record<string, string> = {
 }
 
 export default function ActivityScreen() {
-  const [events, setEvents] = useState<ActivityEvent[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  // Placeholder: wire to api.listActivity once the backend client is connected.
-  // Intentionally no effect — setLoading(false) is the initial state.
-
-  if (loading) {
-    return (
-      <Fragment>
-        <StatusBar barStyle="auto" />
-        <View style={{ flex: 1, backgroundColor: colors.parchment, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: colors.inkSoft }}>
-            Reading the history…
-          </Text>
-        </View>
-      </Fragment>
-    )
-  }
+  const [events] = useState<ActivityEvent[]>([])
 
   return (
     <Fragment>
@@ -65,12 +47,6 @@ export default function ActivityScreen() {
       style={{ flex: 1, backgroundColor: colors.parchment }}
       contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
     >
-      {error ? (
-        <StickyNote label="activity could not be read" tone="warn">
-          {error}
-        </StickyNote>
-      ) : null}
-
       {events.length === 0 ? (
         <Text style={{
           fontFamily: fonts.systemHand,

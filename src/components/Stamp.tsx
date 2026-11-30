@@ -4,7 +4,7 @@
  */
 
 import { StyleSheet, Text, View } from 'react-native'
-import { colors, fonts, spacing } from '../theme/native'
+import { colors, fonts } from '../theme/native'
 
 type StampProps = {
   children: React.ReactNode

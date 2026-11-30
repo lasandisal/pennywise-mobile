@@ -3,7 +3,7 @@
  */
 
 import { StyleSheet, View } from 'react-native'
-import { colors, fonts } from '../theme/native'
+import { colors } from '../theme/native'
 
 type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
 

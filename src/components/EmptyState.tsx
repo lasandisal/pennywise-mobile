@@ -4,7 +4,7 @@
  */
 
 import { StyleSheet, View, Text } from 'react-native'
-import { colors, fonts, spacing } from '../theme/native'
+import { colors, fonts } from '../theme/native'
 
 type EmptyStateProps = {
   message: string

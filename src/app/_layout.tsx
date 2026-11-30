@@ -9,9 +9,7 @@
  * and (tabs)/index is `/`.
  */
 
-import { useEffect } from 'react'
-import { Stack } from 'expo-router'
-import { useRouter, usePathname } from 'expo-router'
+import { Stack, useRouter, usePathname } from 'expo-router'
 import { useAuth } from '@/context/AuthContext'
 
 const AUTH_ROUTES = ['/login', '/register']

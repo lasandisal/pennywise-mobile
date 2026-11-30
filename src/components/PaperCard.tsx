@@ -4,7 +4,7 @@
  */
 
 import { StyleSheet, View, type ViewProps } from 'react-native'
-import { colors, spacing } from '../theme/native'
+import { colors } from '../theme/native'
 import { WashiTape } from './WashiTape'
 
 type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
