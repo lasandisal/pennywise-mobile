@@ -14,7 +14,7 @@ import {
   StatusBar,
   TextInput,
 } from 'react-native'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useRouter } from 'expo-router'
@@ -37,13 +37,26 @@ export default function RegisterScreen() {
 
   const [signingInLocal, setSigningInLocal] = useState(false)
 
+  // const {
+  //   register,
+  //   handleSubmit,
+  //   formState: { errors },
+  // } = useForm<FormData>({
+  //   resolver: zodResolver(schema),
+  // })
+
   const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<FormData>({
-    resolver: zodResolver(schema),
-  })
+  control,
+  handleSubmit,
+  formState: { errors },
+} = useForm<FormData>({
+  resolver: zodResolver(schema),
+  defaultValues: {
+    name: '',
+    email: '',
+    password: '',
+  },
+})
 
   const onSubmit = async (data: FormData) => {
     setSigningInLocal(true)
@@ -114,7 +127,7 @@ export default function RegisterScreen() {
                 }}>
                   what should we call you?
                 </Text>
-                <TextInput
+                {/* <TextInput
                   {...register('name')}
                   autoComplete="name"
                   placeholder="Ada Ledger"
@@ -128,7 +141,31 @@ export default function RegisterScreen() {
                     minHeight: 44,
                   }}
                   placeholderTextColor={`${colors.inkSoft}88`}
-                />
+                /> */}
+
+                <Controller
+  control={control}
+  name="name"
+  render={({ field: { onChange, onBlur, value } }) => (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      onBlur={onBlur}
+      autoComplete="name"
+      placeholder="Ada Ledger"
+      style={{
+        borderBottomWidth: 1.5,
+        borderColor: `${colors.ink}75`,
+        paddingVertical: 8,
+        fontSize: 16,
+        color: colors.ink,
+        fontFamily: fonts.systemBody,
+        minHeight: 44,
+      }}
+      placeholderTextColor={`${colors.inkSoft}88`}
+    />
+  )}
+/>
                 {errors.name && (
                   <Text style={{
                     fontFamily: fonts.systemHand,
@@ -149,7 +186,7 @@ export default function RegisterScreen() {
                 }}>
                   your email
                 </Text>
-                <TextInput
+                {/* <TextInput
                   {...register('email')}
                   autoCapitalize="none"
                   autoComplete="email"
@@ -164,7 +201,33 @@ export default function RegisterScreen() {
                     minHeight: 44,
                   }}
                   placeholderTextColor={`${colors.inkSoft}88`}
-                />
+                /> */}
+
+                <Controller
+  control={control}
+  name="email"
+  render={({ field: { onChange, onBlur, value } }) => (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      onBlur={onBlur}
+      autoCapitalize="none"
+      autoComplete="email"
+      keyboardType="email-address"
+      placeholder="ada@example.com"
+      style={{
+        borderBottomWidth: 1.5,
+        borderColor: `${colors.ink}75`,
+        paddingVertical: 8,
+        fontSize: 16,
+        color: colors.ink,
+        fontFamily: fonts.systemBody,
+        minHeight: 44,
+      }}
+      placeholderTextColor={`${colors.inkSoft}88`}
+    />
+  )}
+/>
                 {errors.email && (
                   <Text style={{
                     fontFamily: fonts.systemHand,
@@ -185,7 +248,7 @@ export default function RegisterScreen() {
                 }}>
                   your password
                 </Text>
-                <TextInput
+                {/* <TextInput
                   {...register('password')}
                   secureTextEntry
                   autoComplete="new-password"
@@ -200,7 +263,31 @@ export default function RegisterScreen() {
                     minHeight: 44,
                   }}
                   placeholderTextColor={`${colors.inkSoft}88`}
-                />
+                /> */}
+                <Controller
+  control={control}
+  name="password"
+  render={({ field: { onChange, onBlur, value } }) => (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      onBlur={onBlur}
+      secureTextEntry
+      autoComplete="new-password"
+      placeholder="••••••••"
+      style={{
+        borderBottomWidth: 1.5,
+        borderColor: `${colors.ink}75`,
+        paddingVertical: 8,
+        fontSize: 16,
+        color: colors.ink,
+        fontFamily: fonts.systemBody,
+        minHeight: 44,
+      }}
+      placeholderTextColor={`${colors.inkSoft}88`}
+    />
+  )}
+/>
                 {errors.password && (
                   <Text style={{
                     fontFamily: fonts.systemHand,

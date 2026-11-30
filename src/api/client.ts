@@ -17,7 +17,9 @@ export class ApiError extends Error {
   }
 }
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://pennywise-api.vercel.app/api'
+const BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL ||
+  'https://pennywise-backend.vercel.app/api'
 
 async function request<T = unknown>(
   path: string,

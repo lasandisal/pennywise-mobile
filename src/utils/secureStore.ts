@@ -1,25 +1,57 @@
+
 /**
- * Secure token storage wrapper around expo-secure-store.
+ * Platform-aware token storage.
  *
- * Centralises the storage key names so the auth context and API client agree on
- * where the access / refresh tokens live.
+ * Android/iOS: expo-secure-store
+ * Web: localStorage (for browser testing)
  */
 
 import * as SecureStoreModule from 'expo-secure-store'
+import { Platform } from 'react-native'
 
 const ACCESS_TOKEN_KEY = 'pennywise.accessToken'
 const REFRESH_TOKEN_KEY = 'pennywise.refreshToken'
 
+const isWeb = Platform.OS === 'web'
+
+const getItem = async (key: string): Promise<string | null> => {
+  if (isWeb) {
+    return typeof localStorage !== 'undefined'
+      ? localStorage.getItem(key)
+      : null
+  }
+
+  return SecureStoreModule.getItemAsync(key)
+}
+
+const setItem = async (key: string, value: string): Promise<void> => {
+  if (isWeb) {
+    localStorage.setItem(key, value)
+    return
+  }
+
+  await SecureStoreModule.setItemAsync(key, value)
+}
+
+const deleteItem = async (key: string): Promise<void> => {
+  if (isWeb) {
+    localStorage.removeItem(key)
+    return
+  }
+
+  await SecureStoreModule.deleteItemAsync(key)
+}
+
 export const SecureStore = {
-  getItem: (key: string) => SecureStoreModule.getItemAsync(key),
-  setItem: (key: string, value: string) => SecureStoreModule.setItemAsync(key, value),
-  deleteItem: (key: string) => SecureStoreModule.deleteItemAsync(key),
+  getItem,
+  setItem,
+  deleteItem,
 
-  getAccessToken: () => SecureStoreModule.getItemAsync(ACCESS_TOKEN_KEY),
-  setAccessToken: (value: string) => SecureStoreModule.setItemAsync(ACCESS_TOKEN_KEY, value),
-  deleteAccessToken: () => SecureStoreModule.deleteItemAsync(ACCESS_TOKEN_KEY),
+  getAccessToken: () => getItem(ACCESS_TOKEN_KEY),
+  setAccessToken: (value: string) => setItem(ACCESS_TOKEN_KEY, value),
+  deleteAccessToken: () => deleteItem(ACCESS_TOKEN_KEY),
 
-  getRefreshToken: () => SecureStoreModule.getItemAsync(REFRESH_TOKEN_KEY),
-  setRefreshToken: (value: string) => SecureStoreModule.setItemAsync(REFRESH_TOKEN_KEY, value),
-  deleteRefreshToken: () => SecureStoreModule.deleteItemAsync(REFRESH_TOKEN_KEY),
+  getRefreshToken: () => getItem(REFRESH_TOKEN_KEY),
+  setRefreshToken: (value: string) => setItem(REFRESH_TOKEN_KEY, value),
+  deleteRefreshToken: () => deleteItem(REFRESH_TOKEN_KEY),
 }

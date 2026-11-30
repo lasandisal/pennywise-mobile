@@ -1,11 +1,5 @@
-/**
- * Login screen — "open your ledger".
- *
- * react-hook-form + Zod validation mirrors the backend's Zod rules. On success the
- * access token is stored and the user is redirected to the dashboard.
- */
 
-import { useState, Fragment } from 'react'
+import { Fragment } from 'react'
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -13,8 +7,10 @@ import {
   Text,
   StatusBar,
   TextInput,
+  Platform,
+  useWindowDimensions,
 } from 'react-native'
-import { useForm } from 'react-hook-form'
+import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useRouter } from 'expo-router'
@@ -34,18 +30,26 @@ export default function LoginScreen() {
   const router = useRouter()
   const { login, signingIn, error } = useAuth()
 
-  const [registering, setRegistering] = useState(false)
+  const { width, height } = useWindowDimensions()
+
+  const isShortScreen = height < 700
+  const horizontalPadding = Math.max(16, Math.min(width * 0.06, 28))
 
   const {
-    register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
   })
 
   const onSubmit = async (data: FormData) => {
     const ok = await login(data.email, data.password)
+
     if (ok) {
       void router.replace('/')
     }
@@ -54,161 +58,233 @@ export default function LoginScreen() {
   return (
     <Fragment>
       <StatusBar barStyle="auto" />
+
       <KeyboardAvoidingView
-        behavior="padding"
-        style={{ flex: 1, backgroundColor: colors.parchment }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{
+          flex: 1,
+          backgroundColor: colors.parchment,
+        }}
       >
         <ScrollView
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: 'center',
-            padding: spacing.lg,
+            alignItems: 'center',
+            paddingHorizontal: horizontalPadding,
+            paddingVertical: isShortScreen ? spacing.lg : spacing.xxxl,
           }}
         >
-          <View style={{ alignItems: 'center', marginBottom: spacing.xxl }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-              marginBottom: 8,
-              textAlign: 'center',
-            }}>
-              ~ a pocket ledger, kept like a diary ~
-            </Text>
-            <Text style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 32,
-              fontWeight: '900',
-              color: colors.ink,
-              marginBottom: 8,
-              textAlign: 'center',
-            }}>
-              Pennywise
-            </Text>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 20,
-              color: colors.rustText,
-              textAlign: 'center',
-            }}>
-              open your ledger
-            </Text>
-          </View>
-
-          <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-            {error ? (
-              <StickyNote label="it did not work" tone="warn">
-                {error}
-              </StickyNote>
-            ) : null}
-
-            <View style={{ gap: spacing.md }}>
-              <View style={{ gap: spacing.sm }}>
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}>
-                  your email
-                </Text>
-                <TextInput
-                  {...register('email')}
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  placeholder="ada@example.com"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
-                />
-                {errors.email && (
-                  <Text style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 12,
-                    color: colors.rustText,
-                    marginTop: 2,
-                  }}>
-                    {errors.email.message}
-                  </Text>
-                )}
-              </View>
-
-              <View style={{ gap: spacing.sm }}>
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}>
-                  your password
-                </Text>
-                <TextInput
-                  {...register('password')}
-                  secureTextEntry
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
-                />
-                {errors.password && (
-                  <Text style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 12,
-                    color: colors.rustText,
-                    marginTop: 2,
-                  }}>
-                    {errors.password.message}
-                  </Text>
-                )}
-              </View>
-
-              <InkButton
-                variant="primary"
-                onPress={() => handleSubmit(onSubmit)()}
-                disabled={signingIn}
-              >
-                {signingIn ? '…' : 'Sign in'}
-              </InkButton>
-            </View>
-
-            <View style={{ marginTop: spacing.lg, gap: spacing.sm, alignItems: 'center' }}>
-              <Text style={{
-                fontSize: 13,
-                color: colors.inkSoft,
-                textAlign: 'center',
-              }}>
-                {registering ? 'already keeping a ledger?' : 'no ledger yet?'}
-              </Text>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 460,
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                alignItems: 'center',
+                marginBottom: isShortScreen ? spacing.lg : spacing.xxl,
+              }}
+            >
               <Text
-                onPress={() => setRegistering(!registering)}
                 style={{
                   fontFamily: fonts.systemHand,
-                  fontSize: 18,
-                  color: colors.rustText,
-                  textDecorationLine: 'underline',
-                  textDecorationStyle: 'dashed',
+                  fontSize: 16,
+                  color: colors.dustyText,
+                  marginBottom: 8,
+                  textAlign: 'center',
                 }}
               >
-                {registering ? 'sign in instead' : 'start one'}
+                ~ a pocket ledger, kept like a diary ~
+              </Text>
+
+              <Text
+                style={{
+                  fontFamily: fonts.systemDisplay,
+                  fontSize: 32,
+                  fontWeight: '900',
+                  color: colors.ink,
+                  marginBottom: 8,
+                  textAlign: 'center',
+                }}
+              >
+                Pennywise
+              </Text>
+
+              <Text
+                style={{
+                  fontFamily: fonts.systemHand,
+                  fontSize: 20,
+                  color: colors.rustText,
+                  textAlign: 'center',
+                }}
+              >
+                open your ledger
               </Text>
             </View>
 
-            {!registering && (
+            {/* Login form */}
+            <PaperCard
+              style={{
+                padding: spacing.lg,
+                gap: spacing.md,
+              }}
+            >
+              {error ? (
+                <StickyNote label="it did not work" tone="warn">
+                  {error}
+                </StickyNote>
+              ) : null}
+
+              <View style={{ gap: spacing.md }}>
+                {/* Email */}
+                <View style={{ gap: spacing.sm }}>
+                  <Text
+                    style={{
+                      fontFamily: fonts.systemHand,
+                      fontSize: 16,
+                      color: colors.dustyText,
+                    }}
+                  >
+                    your email
+                  </Text>
+
+                  <Controller
+                    control={control}
+                    name="email"
+                    render={({ field: { onChange, onBlur, value } }) => (
+                      <TextInput
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        autoCapitalize="none"
+                        autoComplete="email"
+                        keyboardType="email-address"
+                        placeholder="ada@example.com"
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          fontSize: 16,
+                          color: colors.ink,
+                          fontFamily: fonts.systemBody,
+                          minHeight: 44,
+                        }}
+                        placeholderTextColor={`${colors.inkSoft}88`}
+                      />
+                    )}
+                  />
+
+                  {errors.email && (
+                    <Text
+                      style={{
+                        fontFamily: fonts.systemHand,
+                        fontSize: 12,
+                        color: colors.rustText,
+                        marginTop: 2,
+                      }}
+                    >
+                      {errors.email.message}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Password */}
+                <View style={{ gap: spacing.sm }}>
+                  <Text
+                    style={{
+                      fontFamily: fonts.systemHand,
+                      fontSize: 16,
+                      color: colors.dustyText,
+                    }}
+                  >
+                    your password
+                  </Text>
+
+                  <Controller
+                    control={control}
+                    name="password"
+                    render={({ field: { onChange, onBlur, value } }) => (
+                      <TextInput
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        secureTextEntry
+                        autoComplete="current-password"
+                        placeholder="••••••••"
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          fontSize: 16,
+                          color: colors.ink,
+                          fontFamily: fonts.systemBody,
+                          minHeight: 44,
+                        }}
+                        placeholderTextColor={`${colors.inkSoft}88`}
+                      />
+                    )}
+                  />
+
+                  {errors.password && (
+                    <Text
+                      style={{
+                        fontFamily: fonts.systemHand,
+                        fontSize: 12,
+                        color: colors.rustText,
+                        marginTop: 2,
+                      }}
+                    >
+                      {errors.password.message}
+                    </Text>
+                  )}
+                </View>
+
+                <InkButton
+                  variant="primary"
+                  onPress={() => handleSubmit(onSubmit)()}
+                  disabled={signingIn}
+                >
+                  {signingIn ? 'Please wait...' : 'Sign in'}
+                </InkButton>
+              </View>
+
+              {/* Registration navigation */}
+              <View
+                style={{
+                  marginTop: spacing.lg,
+                  gap: spacing.sm,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: colors.inkSoft,
+                    textAlign: 'center',
+                  }}
+                >
+                  no ledger yet?
+                </Text>
+
+                <Text
+                  onPress={() => router.push('/register')}
+                  style={{
+                    fontFamily: fonts.systemHand,
+                    fontSize: 18,
+                    color: colors.rustText,
+                    textDecorationLine: 'underline',
+                    textDecorationStyle: 'dashed',
+                  }}
+                >
+                  start one
+                </Text>
+              </View>
+
               <Text
-                onPress={() => {}}
                 style={{
                   marginTop: spacing.sm,
                   fontSize: 16,
@@ -221,18 +297,26 @@ export default function LoginScreen() {
               >
                 forgot password?
               </Text>
-            )}
-          </PaperCard>
+            </PaperCard>
 
-          <View style={{ marginTop: spacing.xl, alignItems: 'center' }}>
-            <Text style={{
-              fontSize: 14,
-              fontFamily: fonts.systemHand,
-              color: `${colors.inkSoft}b3`,
-              textAlign: 'center',
-            }}>
-              Pennywise: small entries, kept faithfully, add up to a story.
-            </Text>
+            {/* Footer */}
+            <View
+              style={{
+                marginTop: spacing.xl,
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontFamily: fonts.systemHand,
+                  color: `${colors.inkSoft}b3`,
+                  textAlign: 'center',
+                }}
+              >
+                Pennywise: small entries, kept faithfully, add up to a story.
+              </Text>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
