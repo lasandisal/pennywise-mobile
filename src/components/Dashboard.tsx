@@ -1,15 +1,22 @@
 import { useMemo } from 'react'
+import {
+  FlatList,
+  ScrollView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import { useCurrency } from '../context/CurrencyContext'
-import type { MonthCursor } from '../hooks/useMonthLedger'
 import type { Investment, Sticker, Transaction } from '../types'
 import { summariseConverted } from '../utils/stats'
 import { formatMonthTitle, formatShortDate } from '../utils/formatDate'
-import { EmptyState, PaperCard, ScrapbookSticker, Stamp } from './ui'
-import type { TapeColour } from './ui'
+import { EmptyState, InkButton, PaperCard, ScrapbookSticker, Stamp } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 interface DashboardProps {
-  cursor: MonthCursor
+  cursor: { year: number; month: number }
   entries: Transaction[]
   holdings: Investment[]
   stickers: Sticker[]
@@ -18,7 +25,7 @@ interface DashboardProps {
   onGoToVault: () => void
 }
 
-const STICKER_TONE: Record<string, TapeColour | 'sage' | 'rust' | 'dusty' | 'mustard'> = {
+const STICKER_TONE: Record<string, 'sage' | 'rust' | 'dusty' | 'mustard'> = {
   first_pin: 'dusty',
   ten_entries: 'mustard',
   seven_day_streak: 'sage',
@@ -31,26 +38,15 @@ interface FigureCardProps {
   label: string
   value: string
   tone: 'rust' | 'sage' | 'mustard'
-  tape: TapeColour
+  tape: 'mustard' | 'dusty' | 'sage' | 'rust'
   icon: string
   tilt: number
-  /** Spelled out beside the icon so colour is never the only cue. */
   direction: string
 }
 
-/**
- * A ledger figure on its own slip of paper.
- *
- * The tone is never the only signal: every card carries an icon and a written label,
- * so income and expense stay distinguishable without relying on colour.
- */
 function FigureCard({ label, value, tone, tape, icon, tilt, direction }: FigureCardProps) {
-  const valueTone =
-    tone === 'rust'
-      ? 'text-rust-text'
-      : tone === 'sage'
-        ? 'text-sage-text'
-        : 'text-[#8a6420]'
+  const toneColor =
+    tone === 'rust' ? colors.rustText : tone === 'sage' ? colors.sageText : '#8a6420'
 
   return (
     <PaperCard
@@ -58,25 +54,34 @@ function FigureCard({ label, value, tone, tape, icon, tilt, direction }: FigureC
       tape={tape}
       tapePosition="top-right"
       tapeLabel={label.toLowerCase()}
-      className="p-4 sm:p-5"
+      style={{ padding: spacing.md, minWidth: 150 }}
     >
-      <p className="font-hand text-lg text-dusty-text">{label}</p>
+      <Text style={{
+        fontFamily: fonts.systemHand,
+        fontSize: 16,
+        color: colors.dustyText,
+      }}>
+        {label}
+      </Text>
 
-      <p
-        className={`tabular mt-1 break-words text-2xl font-bold sm:text-3xl ${valueTone}`}
-      >
+      <Text style={{
+        fontFamily: fonts.systemBody,
+        fontSize: 24,
+        fontWeight: 'bold',
+        color: toneColor,
+        marginTop: 4,
+      }}>
         {value}
-      </p>
+      </Text>
 
-      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-soft">
-        <span aria-hidden="true">{icon}</span>
-        <span>{direction}</span>
-      </p>
+      <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Text style={{ fontSize: 14, color: colors.inkSoft }}>{icon}</Text>
+        <Text style={{ fontSize: 11, color: colors.inkSoft }}>{direction}</Text>
+      </View>
     </PaperCard>
   )
 }
 
-/** Today's Page: the month's balance, income, expenses and the most recent entries. */
 export function Dashboard({
   cursor,
   entries,
@@ -88,7 +93,6 @@ export function Dashboard({
 }: DashboardProps) {
   const { convert, money, format } = useCurrency()
 
-  // Convert first, then sum — entries may be written in different currencies.
   const summary = useMemo(
     () => summariseConverted(entries, convert),
     [entries, convert],
@@ -114,31 +118,65 @@ export function Dashboard({
   )
 
   return (
-    <section className="flex flex-col gap-8">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
+    >
+      <StatusBar barStyle="auto" />
+
       {/* ── balance ─────────────────────────────────────────── */}
-      <PaperCard tilt={-0.6} tape="mustard" tapePosition="top-left" tapeLabel="balance" className="p-5 sm:p-7">
-        <p className="font-hand text-xl text-dusty-text">The month at a glance</p>
+      <PaperCard
+        tilt={-0.6}
+        tape="mustard"
+        tapePosition="top-left"
+        tapeLabel="balance"
+        style={{ padding: spacing.lg }}
+      >
+        <Text style={{
+          fontFamily: fonts.systemHand,
+          fontSize: 18,
+          color: colors.dustyText,
+        }}>
+          The month at a glance
+        </Text>
 
-        <p
-          className={`tabular mt-1 text-4xl font-black sm:text-5xl ${
-            isNegative ? 'text-rust-text' : 'text-sage-text'
-          }`}
-        >
+        <Text style={{
+          fontFamily: fonts.systemBody,
+          fontSize: 34,
+          fontWeight: '900',
+          color: isNegative ? colors.rustText : colors.sageText,
+          marginTop: 4,
+        }}>
           {format(summary.balanceMinor)}
-        </p>
+        </Text>
 
-        <p className="mt-1 text-sm text-ink-soft">
+        <Text style={{
+          marginTop: 4,
+          fontSize: 13,
+          color: colors.inkSoft,
+        }}>
           {isNegative
             ? '↓ spent more than came in this month'
             : '↑ left over this month'}
           {' · '}
           {summary.entryCount} {summary.entryCount === 1 ? 'entry' : 'entries'} in{' '}
           {formatMonthTitle(cursor.year, cursor.month)}
-        </p>
+        </Text>
 
-        <hr className="dotted-rule my-5" />
+        <View style={{
+          marginTop: spacing.lg,
+          borderTopWidth: 1,
+          borderColor: `${colors.ink}35`,
+          borderStyle: 'dashed',
+          paddingTop: spacing.lg,
+        }} />
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <View style={{
+          marginTop: spacing.lg,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: spacing.md,
+        }}>
           <FigureCard
             label="Left over"
             value={format(summary.balanceMinor)}
@@ -175,34 +213,45 @@ export function Dashboard({
             direction="pressed into holdings"
             tilt={0.4}
           />
-        </div>
+        </View>
       </PaperCard>
 
+      {/* ── stamps ─────────────────────────────────────────── */}
       {stickers.length > 0 ? (
-        <PaperCard tilt={0.3} tape="mustard" tapePosition="top-right" tapeLabel="stamps" className="p-5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-xl font-bold text-ink">
+        <PaperCard
+          tilt={0.3}
+          tape="mustard"
+          tapePosition="top-right"
+          tapeLabel="stamps"
+          style={{ padding: spacing.lg }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemDisplay,
+              fontSize: 20,
+              fontWeight: 'bold',
+              color: colors.ink,
+            }}>
               Scrapbook stamps
-            </h2>
-            <button
-              type="button"
-              onClick={onGoToVault}
-              className="font-hand text-lg text-rust-text underline decoration-dashed underline-offset-4 hover:text-rust"
-            >
-              open the vault →
-            </button>
-          </div>
+            </Text>
+            <InkButton onPress={onGoToVault}>
+              Open the vault →
+            </InkButton>
+          </View>
 
-          <p className="mt-1 text-sm text-ink-soft">
-            earned stamps sit bold on the page; the rest wait as faint outlines
-          </p>
+          <Text style={{
+            marginTop: 4,
+            fontSize: 13,
+            color: colors.inkSoft,
+          }}>
+            Earned stamps sit bold on the page; the rest wait as faint outlines
+          </Text>
 
-          <div className="mt-4 flex flex-wrap gap-3">
+          <View style={{ marginTop: spacing.lg, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             {stickers.map((sticker, index) => (
-              <span
+              <View
                 key={sticker.id}
-                style={{ transform: `rotate(${(index % 5) - 2}deg)` }}
-                className="inline-block"
+                style={{ transform: [{ rotate: `${(index % 5) - 2}deg` }] }}
               >
                 <ScrapbookSticker
                   title={sticker.title}
@@ -213,76 +262,83 @@ export function Dashboard({
                     'dusty'
                   }
                 />
-              </span>
+              </View>
             ))}
-          </div>
+          </View>
         </PaperCard>
       ) : null}
 
       {/* ── recent entries ──────────────────────────────────── */}
-      <div>
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="font-display text-xl font-bold text-ink">
+      <View style={{ marginTop: spacing.lg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemDisplay,
+            fontSize: 20,
+            fontWeight: 'bold',
+            color: colors.ink,
+          }}>
             Recently pinned
-          </h2>
-          <button
-            type="button"
-            onClick={onGoToLedger}
-            className="font-hand text-lg text-rust-text underline decoration-dashed underline-offset-4 hover:text-rust"
-          >
-            open the ledger →
-          </button>
-        </div>
+          </Text>
+          <InkButton onPress={onGoToLedger}>
+            Open the ledger →
+          </InkButton>
+        </View>
 
         {loading ? (
-          <p className="py-6 text-center font-hand text-xl text-ink-soft/70">
-            turning the page…
-          </p>
+          <View style={{ marginTop: spacing.lg, padding: spacing.xxl, alignItems: 'center' }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 20,
+              color: `${colors.inkSoft}b3`,
+            }}>
+              Turning the page…
+            </Text>
+          </View>
         ) : recent.length === 0 ? (
-          <PaperCard tilt={0.4} className="p-2">
+          <PaperCard tilt={0.4} style={{ padding: spacing.md, marginTop: spacing.lg }}>
             <EmptyState
               message="Nothing pinned yet. Your first page is waiting."
               caption="Pin an entry from the margin and it will appear here."
             />
           </PaperCard>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {recent.map((entry) => (
-              <li key={entry._id}>
+          <FlatList
+            data={recent}
+            renderItem={({ item }) => {
+              const isIncome = item.type === 'income'
+              return (
                 <PaperCard
-                  tilt={(entry._id.charCodeAt(0) % 3) - 1}
-                  className="p-4"
+                  tilt={(item._id.charCodeAt(0) % 3) - 1}
+                  style={{ padding: spacing.md, marginBottom: spacing.sm }}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Stamp tone={entry.type === 'income' ? 'sage' : 'rust'}>
-                        {entry.category}
-                      </Stamp>
-                      <p className="mt-2 truncate text-sm text-ink-soft">
-                        {entry.description || entry.type}
-                      </p>
-                      <p className="text-xs text-ink-soft/70">
-                        {formatShortDate(entry.date)}
-                      </p>
-                    </div>
-
-                    <p
-                      className={`tabular shrink-0 text-lg font-bold ${
-                        entry.type === 'income' ? 'text-sage-text' : 'text-rust-text'
-                      }`}
-                    >
-                      <span aria-hidden="true" className="mr-1 text-xs">
-                        {entry.type === 'income' ? '↑' : '↓'}
-                      </span>
-                      {money(entry.amountMinor, entry.currency)}
-                    </p>
-                  </div>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <View>
+                      <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
+                      <Text style={{ marginTop: 4, fontSize: 13, color: colors.inkSoft }}>
+                        {item.description || item.type}
+                      </Text>
+                      <Text style={{ marginTop: 2, fontSize: 11, color: `${colors.inkSoft}b3` }}>
+                        {formatShortDate(item.date)}
+                      </Text>
+                    </View>
+                    <Text style={{
+                      fontFamily: fonts.systemBody,
+                      fontSize: 18,
+                      fontWeight: 'bold',
+                      color: isIncome ? colors.sageText : colors.rustText,
+                    }}>
+                      {isIncome ? '↑ ' : '↓ '}{money(item.amountMinor, item.currency)}
+                    </Text>
+                  </View>
                 </PaperCard>
-              </li>
-            ))}
-          </ul>
+              )
+            }}
+            keyExtractor={item => item._id}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: spacing.xxl }}
+          />
         )}
-      </div>
-    </section>
+      </View>
+    </ScrollView>
   )
 }

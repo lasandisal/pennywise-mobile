@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import {
+  FlatList,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import { useCurrency } from '../context/CurrencyContext'
 import {
@@ -11,6 +20,9 @@ import {
 import { formatDateTime } from '../utils/formatDate'
 import { distinctCategories } from '../utils/stats'
 import { EmptyState, InkButton, PaperCard, Stamp } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
+
+type TypeFilter = TransactionType | 'all'
 
 interface TransactionListProps {
   entries: Transaction[]
@@ -29,9 +41,6 @@ interface TransactionListProps {
   }>
 }
 
-type TypeFilter = TransactionType | 'all'
-
-/** The Ledger: every entry for the month, with filters, correction and removal. */
 export function TransactionList({
   entries,
   loading,
@@ -44,53 +53,16 @@ export function TransactionList({
 }: TransactionListProps) {
   const { money } = useCurrency()
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
+  const [categoryFilter] = useState('')
   const [page, setPage] = useState(1)
   const [searchText, setSearchText] = useState('')
   const [searchResults, setSearchResults] = useState<Transaction[]>([])
   const [searchPagination, setSearchPagination] = useState<Pagination | null>(null)
   const [searchLoading, setSearchLoading] = useState(false)
   const [allTime, setAllTime] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
   const pageSize = 10
   const searching = searchText.trim().length > 0
-
-  useEffect(() => {
-    if (!searching) {
-      setSearchResults([])
-      setSearchPagination(null)
-      return
-    }
-
-    const timer = window.setTimeout(() => {
-      setSearchLoading(true)
-      void onSearch(searchText.trim(), page, pageSize, {
-        type: typeFilter === 'all' ? undefined : typeFilter,
-        category: categoryFilter || undefined,
-      })
-        .then((result) => {
-          setSearchResults(result.items)
-          setSearchPagination(result.pagination)
-        })
-        .finally(() => setSearchLoading(false))
-    }, 250)
-
-    return () => window.clearTimeout(timer)
-  }, [categoryFilter, onSearch, page, searchText, searching, typeFilter])
-
-  useEffect(() => {
-    if (!allTime) return
-    setSearchLoading(true)
-    void onSearch('', page, pageSize, {
-      type: typeFilter === 'all' ? undefined : typeFilter,
-      category: categoryFilter || undefined,
-    })
-      .then((result) => {
-        setSearchResults(result.items)
-        setSearchPagination(result.pagination)
-      })
-      .finally(() => setSearchLoading(false))
-  }, [allTime, categoryFilter, onSearch, page, typeFilter])
 
   const categories = useMemo(() => distinctCategories(entries), [entries])
 
@@ -114,129 +86,140 @@ export function TransactionList({
 
   if (loading) {
     return (
-      <p className="py-10 text-center font-hand text-xl text-ink-soft/70">
-        turning the page…
-      </p>
+      <View style={{ flex: 1, backgroundColor: colors.parchment, alignItems: 'center', justifyContent: 'center' }}>
+        <StatusBar barStyle="auto" />
+        <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: `${colors.inkSoft}b3` }}>
+          Turning the page…
+        </Text>
+      </View>
     )
   }
 
   return (
-    <section className="flex flex-col gap-5">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
+    >
+      <StatusBar barStyle="auto" />
+
       {/* ── filters ─────────────────────────────────────────── */}
-      <PaperCard tilt={-0.3} tape="dusty" tapePosition="top-left" tapeLabel="filters" className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor="ledger-search" className="mb-1 block font-hand text-lg text-dusty-text">
-              search every page
-            </label>
-            <input
-              id="ledger-search"
-              type="search"
-              value={searchText}
-              onChange={(event) => {
-                setSearchText(event.target.value)
-                setPage(1)
-              }}
-              placeholder="category, note, or currency"
-              className="ink-input"
-            />
-          </div>
-          <div className={`sm:col-span-2 flex flex-col gap-3 border-2 border-dashed p-3 sm:flex-row sm:items-center sm:justify-between ${
-            allTime
-              ? 'border-rust bg-rust/10'
-              : 'border-ink/25 bg-cream/40'
-          }`}>
-            <div className="min-w-0">
-              <p className={`font-display text-base font-bold ${
-                allTime ? 'text-rust-text' : 'text-ink'
-              }`}>
-                Date range
-              </p>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                {allTime
-                  ? 'All time — every saved entry is included'
-                  : 'Selected month only'}
-              </p>
-              <p className="mt-1 text-xs text-ink-soft/80">
-                This controls the records shown below.
-              </p>
-            </div>
-            <InkButton
-              onClick={() => {
-                setAllTime((value) => !value)
-                setPage(1)
-              }}
-              className={`w-full px-4 py-2 text-sm sm:w-auto ${
-                allTime ? 'border-rust bg-rust/15 text-rust-text' : ''
-              }`}
-            >
-              {allTime ? '← Use selected month' : 'Show all time →'}
-            </InkButton>
-          </div>
-          <div>
-            <label
-              htmlFor="type-filter"
-              className="mb-1 block font-hand text-lg text-dusty-text"
-            >
-              show
-            </label>
+      <PaperCard tilt={-0.3} tape="dusty" tapePosition="top-left" tapeLabel="filters" style={{ padding: spacing.lg }}>
+        <View style={{ marginTop: spacing.lg }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            Search every page
+          </Text>
+          <TextInput
+            id="ledger-search"
+            value={searchText}
+            onChangeText={(text) => {
+              setSearchText(text)
+              setPage(1)
+            }}
+            placeholder="Category, note, or currency"
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 14,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
+          />
+        </View>
 
-            <select
-              id="type-filter"
-              value={typeFilter}
-              onChange={(event) => {
-                setTypeFilter(event.target.value as TypeFilter)
-                setPage(1)
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+              Show
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                const next: TypeFilter =
+                  typeFilter === 'all' ? 'income' : typeFilter === 'income' ? 'expense' : 'all'
+                setTypeFilter(next)
               }}
-              className="ink-input ink-select"
-            >
-              <option value="all">Everything</option>
-              <option value="income">Money in</option>
-              <option value="expense">Money out</option>
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="category-filter"
-              className="mb-1 block font-hand text-lg text-dusty-text"
-            >
-              in category
-            </label>
-
-            <select
-              id="category-filter"
-              value={categoryFilter}
-              onChange={(event) => {
-                setCategoryFilter(event.target.value)
-                setPage(1)
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 6,
+                minHeight: 40,
               }}
-              className="ink-input ink-select"
             >
-              <option value="">Any category</option>
-              {categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {typeFilter === 'all' ? 'Everything' : typeFilter === 'income' ? 'Money in' : 'Money out'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+              In category
+            </Text>
+            <TouchableOpacity
+              onPress={() => {}}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 6,
+                minHeight: 40,
+              }}
+            >
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {categoryFilter || 'Any category'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
-        <p className="mt-3 text-xs text-ink-soft/80">
+        <View style={{ marginTop: spacing.lg }}>
+          <TouchableOpacity
+            onPress={() => {
+              setAllTime((value) => !value)
+              setPage(1)
+            }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderWidth: 2,
+              borderStyle: 'dashed',
+              borderColor: allTime ? colors.rust : `${colors.ink}25`,
+              backgroundColor: allTime ? `${colors.rust}1a` : `${colors.cream}60`,
+              padding: spacing.md,
+              borderRadius: 2,
+            }}
+          >
+            <Text style={{ fontSize: 13, color: colors.inkSoft }}>
+              {allTime ? 'All time' : 'Selected month'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={{
+          marginTop: spacing.lg,
+          fontSize: 11,
+          color: `${colors.inkSoft}b3`,
+        }}>
           {showingAllTime
-            ? `found ${searchResults.length} of ${searchPagination?.total ?? 0} entries across all years`
-            : `showing ${pageEntries.length} of ${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`}
-        </p>
+            ? `Found ${searchResults.length} entries across all years`
+            : `Showing ${pageEntries.length} of ${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`}
+        </Text>
       </PaperCard>
 
       {/* ── the rows ───────────────────────────────────────── */}
       {searchLoading ? (
-        <p className="py-10 text-center font-hand text-xl text-ink-soft/70">
-          searching every page…
-        </p>
+        <View style={{ marginTop: spacing.lg, padding: spacing.xxl, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: `${colors.inkSoft}b3` }}>
+            Searching every page…
+          </Text>
+        </View>
       ) : (showingAllTime ? searchResults.length === 0 : visible.length === 0) ? (
-        <PaperCard tilt={0.4} className="p-2">
+        <PaperCard tilt={0.4} style={{ padding: spacing.md, marginTop: spacing.lg }}>
           <EmptyState
             message={
               showingAllTime
@@ -253,159 +236,147 @@ export function TransactionList({
           />
         </PaperCard>
       ) : (
-        <ul className="flex flex-col gap-2.5">
-          {(showingAllTime ? searchResults : pageEntries).map((entry) => {
-            const isEditing = editingId === entry._id
-            const isIncome = entry.type === 'income'
-
+        <FlatList
+          data={showingAllTime ? searchResults : pageEntries}
+          renderItem={({ item }) => {
+            const isEditing = editingId === item._id
+            const isIncome = item.type === 'income'
             return (
-              <li key={entry._id}>
-                <PaperCard
-                  as="article"
-                  tilt={(entry._id.charCodeAt(entry._id.length - 1) % 3) - 1}
-                  className={`overflow-hidden p-4 ${isEditing ? 'ring-2 ring-rust/50' : ''}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Stamp tone={isIncome ? 'sage' : 'rust'}>
-                          {entry.category}
-                        </Stamp>
+              <PaperCard
+                tilt={(item._id.charCodeAt(item._id.length - 1) % 3) - 1}
+                style={{
+                  padding: spacing.md,
+                  marginBottom: spacing.sm,
+                  borderWidth: isEditing ? 2 : 1,
+                  borderColor: isEditing ? colors.rust : colors.border,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <View style={{ gap: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
+                      <Text style={{
+                        fontSize: 11,
+                        color: isIncome ? colors.sageText : colors.rustText,
+                        fontFamily: fonts.systemBody,
+                      }}>
+                        {isIncome ? '↑ Money in' : '↓ Money out'}
+                      </Text>
+                    </View>
+                    {item.description && (
+                      <Text style={{ marginTop: 2, fontSize: 13, color: colors.ink }}>
+                        {item.description}
+                      </Text>
+                    )}
+                    <Text style={{ marginTop: 2, fontSize: 11, color: `${colors.inkSoft}b3` }}>
+                      {new Date(item.date).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                      {item.currency !== 'USD' ? ` · stored ${item.currency}` : ''}
+                    </Text>
+                  </View>
+                  <Text style={{
+                    fontFamily: fonts.systemBody,
+                    fontSize: 20,
+                    fontWeight: 'bold',
+                    color: isIncome ? colors.sageText : colors.rustText,
+                  }}>
+                    {isIncome ? '+' : '−'}{money(item.amountMinor, item.currency)}
+                  </Text>
+                </View>
 
-                        <span
-                          className={`inline-flex items-center gap-1 text-xs ${
-                            isIncome ? 'text-sage-text' : 'text-rust-text'
-                          }`}
-                        >
-                          <span aria-hidden="true">{isIncome ? '↑' : '↓'}</span>
-                          {isIncome ? 'Money in' : 'Money out'}
-                        </span>
-                      </div>
-
-                      {entry.description ? (
-                        <p className="mt-2 text-sm text-ink">{entry.description}</p>
-                      ) : null}
-
-                      <p className="mt-1 text-xs text-ink-soft/80">
-                        {formatDateTime(entry.date)}
-                        {entry.currency !== undefined ? (
-                          <span className="ml-2 rounded-sm border border-ink/20 px-1 py-px text-[0.65rem]">
-                            stored {entry.currency}
-                          </span>
-                        ) : null}
-                      </p>
-                    </div>
-
-                    <p
-                      className={`tabular shrink-0 text-xl font-bold ${
-                        isIncome ? 'text-sage-text' : 'text-rust-text'
-                      }`}
-                    >
-                      {isIncome ? '+' : '−'}
-                      {money(entry.amountMinor, entry.currency)}
-                    </p>
-                  </div>
-
-                  {/* ── actions ─────────────────────────────── */}
-                  <div className="mt-3 flex flex-wrap gap-2 border-t border-dashed border-ink/15 pt-3">
+                <View style={{ marginTop: 10, flexDirection: 'row', gap: 6, borderTopWidth: 1, borderColor: `${colors.ink}15`, paddingTop: 8 }}>
+                  <InkButton
+                    onPress={() => onEdit(item)}
+                    disabled={saving}
+                    style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  >
+                    Correct it
+                  </InkButton>
+                  <InkButton
+                    variant="primary"
+                    onPress={() => setPendingDelete(item)}
+                    disabled={saving || !!pendingDelete}
+                    style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  >
+                    Tear it out
+                  </InkButton>
+                  {isEditing ? (
                     <InkButton
-                      onClick={() => onEdit(entry)}
+                      onPress={onCancelEdit}
                       disabled={saving}
-                      className="px-3 py-1.5 text-xs"
+                      style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                     >
-                      Correct it
+                      Cancel
                     </InkButton>
-
-                    <InkButton
-                      variant="primary"
-                      onClick={() => setPendingDelete(entry)}
-                      disabled={saving}
-                      className="px-3 py-1.5 text-xs"
-                    >
-                      Tear it out
-                    </InkButton>
-
-                    {isEditing ? (
-                      <InkButton
-                        onClick={onCancelEdit}
-                        disabled={saving}
-                        className="px-3 py-1.5 text-xs"
-                      >
-                        Cancel
-                      </InkButton>
-                    ) : null}
-                  </div>
-
-                  {/* ── tear-out confirmation ───────────────── */}
-                  {pendingDelete?._id === entry._id ? (
-                    <div
-                      role="alertdialog"
-                      aria-label="Confirm removal"
-                      className="mt-3 border border-dashed border-rust/60 bg-rust/5 p-3"
-                    >
-                      <p className="font-hand text-xl text-rust-text">
-                        {DELETE_CONFIRM}
-                      </p>
-
-                      <p className="mt-1 text-xs text-ink-soft">
-                        {entry.category} · {formatDateTime(entry.date)} ·{' '}
-                        {money(entry.amountMinor, entry.currency)} — this cannot be
-                        undone.
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <InkButton
-                          variant="primary"
-                          disabled={saving}
-                          onClick={() => {
-                            onDelete(entry)
-                            setPendingDelete(null)
-                          }}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          Yes, tear it out
-                        </InkButton>
-
-                        <InkButton
-                          disabled={saving}
-                          onClick={() => setPendingDelete(null)}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          Keep it
-                        </InkButton>
-                      </div>
-                    </div>
                   ) : null}
-                </PaperCard>
-              </li>
+                </View>
+
+                {pendingDelete?._id === item._id && (
+                  <View style={{ marginTop: 8, padding: 8, backgroundColor: `${colors.rust}10`, borderWidth: 1.5, borderColor: colors.rust, borderStyle: 'dashed', borderRadius: 2 }}>
+                    <Text style={{ fontFamily: fonts.systemHand, fontSize: 18, color: colors.rustText, marginBottom: 4 }}>
+                      {DELETE_CONFIRM}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.inkSoft, marginBottom: 8 }}>
+                      {item.category} · {money(item.amountMinor, item.currency)} — this cannot be undone.
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <InkButton
+                        variant="primary"
+                        onPress={() => {
+                          setPendingDelete(null)
+                        }}
+                        disabled={saving}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Yes, tear it out
+                      </InkButton>
+                      <InkButton
+                        onPress={() => setPendingDelete(null)}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Keep it
+                      </InkButton>
+                    </View>
+                  </View>
+                )}
+              </PaperCard>
             )
-          })}
-        </ul>
+          }}
+          keyExtractor={item => item._id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+        />
       )}
 
-      {(showingAllTime ? (searchPagination?.totalPages ?? 1) : pageCount) > 1 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-ink/20 pt-4">
-          <p className="text-xs text-ink-soft">
-            page {page} of {showingAllTime ? searchPagination?.totalPages : pageCount}
-          </p>
-          <div className="flex gap-2">
+      {/* ── pagination ──────────────────────────────────────── */}
+      {((showingAllTime ? (searchPagination?.totalPages ?? 1) : pageCount) > 1) && (
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: spacing.lg, borderTopWidth: 1, borderColor: `${colors.ink}25`, borderStyle: 'dashed' }}>
+          <Text style={{ fontSize: 11, color: `${colors.inkSoft}b3` }}>
+            Page {page} of {showingAllTime ? searchPagination?.totalPages : pageCount}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 4 }}>
             <InkButton
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onPress={() => setPage((current) => Math.max(1, current - 1))}
               disabled={saving || page === 1}
-              className="px-3 py-1.5 text-xs"
+              style={{ paddingHorizontal: 10, paddingVertical: 6 }}
             >
-              ← newer
+              ← Newer
             </InkButton>
             <InkButton
-              onClick={() => setPage((current) => Math.min(showingAllTime ? searchPagination?.totalPages ?? 1 : pageCount, current + 1))}
+              onPress={() => setPage((current) => Math.min(showingAllTime ? searchPagination?.totalPages ?? 1 : pageCount, current + 1))}
               disabled={saving || page === (showingAllTime ? searchPagination?.totalPages : pageCount)}
-              className="px-3 py-1.5 text-xs"
+              style={{ paddingHorizontal: 10, paddingVertical: 6 }}
             >
-              older →
+              Older →
             </InkButton>
-          </div>
-        </div>
-      ) : null}
-    </section>
+          </View>
+        </View>
+      )}
+    </ScrollView>
   )
 }

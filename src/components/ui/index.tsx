@@ -1,224 +1,316 @@
-import type { ReactNode } from 'react'
+import { View, Text, TouchableOpacity } from 'react-native'
+import { colors, fonts, spacing } from '../../theme/native'
 
-export type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
+type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
 
-interface WashiTapeProps {
+type WashiTapeProps = {
   colour?: TapeColour
-  children: ReactNode
-  /** Rotation in degrees; 20-30 reads best for a corner strip. */
-  rotate?: number
-  className?: string
-  /** Where the strip sits. */
+  children: React.ReactNode
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-centre'
+  rotate?: number
 }
 
-const PLACEMENT: Record<NonNullable<WashiTapeProps['position']>, string> = {
-  'top-left': 'left-2 top-2',
-  'top-right': 'right-2 top-2',
-  'bottom-left': 'left-2 bottom-2',
-  'bottom-right': 'right-2 bottom-2',
-  'top-centre': 'left-1/2 top-2 -translate-x-1/2',
+const TAPE_BG: Record<TapeColour, string> = {
+  mustard: 'rgba(217, 164, 65, 0.62)',
+  dusty: 'rgba(91, 124, 141, 0.55)',
+  sage: 'rgba(124, 139, 106, 0.55)',
+  rust: 'rgba(181, 84, 58, 0.55)',
 }
 
-/**
- * A strip of washi tape holding a card down. Purely decorative, so it is hidden from
- * assistive technology rather than announced as an empty label.
- */
+const PLACEMENT: Record<NonNullable<WashiTapeProps['position']>, { top?: number; left?: number; right?: number; bottom?: number }> = {
+  'top-left': { top: 8, left: 8 },
+  'top-right': { top: 8, right: 8 },
+  'bottom-left': { bottom: 8, left: 8 },
+  'bottom-right': { bottom: 8, right: 8 },
+  'top-centre': { top: 8 },
+}
+
 export function WashiTape({
   colour = 'mustard',
   children,
-  rotate = 24,
-  className = '',
   position = 'top-left',
+  rotate = 24,
 }: WashiTapeProps) {
+  const placement = PLACEMENT[position]
+
   return (
-    <span
-      aria-hidden="true"
-      className={`pointer-events-none absolute z-10 washi washi-${colour} ${PLACEMENT[position]} ${className}`}
-      style={{ transform: `rotate(${rotate}deg)` }}
+    <View
+      style={[
+        {
+          position: 'absolute',
+          zIndex: 10,
+          paddingHorizontal: 12,
+          paddingVertical: 4,
+          borderRadius: 2,
+          backgroundColor: TAPE_BG[colour],
+          opacity: 0.82,
+          transform: [{ rotate: `${rotate}deg` }],
+          ...placement,
+        },
+      ]}
     >
       {children}
-    </span>
+    </View>
   )
 }
 
-interface PaperCardProps {
-  children: ReactNode
-  /** Slight rotation in degrees; ±1 reads as hand-placed rather than broken. */
+type PaperCardProps = {
+  children: React.ReactNode
   tilt?: number
   tape?: TapeColour
-  tapePosition?: WashiTapeProps['position']
+  tapePosition?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-centre'
   tapeLabel?: string
-  className?: string
-  as?: 'div' | 'article' | 'section' | 'li'
+  style?: any
 }
 
-/** A sheet of cream paper, laid on the desk at a slight angle. */
 export function PaperCard({
   children,
   tilt = 0,
   tape,
   tapePosition = 'top-left',
   tapeLabel,
-  className = '',
-  as: Element = 'div',
+  style,
 }: PaperCardProps) {
   return (
-    <Element className={`paper-card relative ${className}`} style={{ '--tilt': `${tilt}deg` } as React.CSSProperties}>
+    <View style={[
+      {
+        backgroundColor: colors.cream,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 2,
+        elevation: 3,
+        shadowColor: colors.ink,
+        shadowOffset: { width: 2, height: 3 },
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+        overflow: 'hidden',
+        transform: tilt ? [{ rotate: `${tilt}deg` }] : undefined,
+      },
+      style,
+    ]}>
       {tape ? (
-        <WashiTape colour={tape} position={tapePosition} rotate={tapePosition?.startsWith('bottom') ? -18 : 24}>
+        <WashiTape
+          colour={tape}
+          position={tapePosition}
+          rotate={tapePosition?.startsWith('bottom') ? -18 : 24}
+        >
           {tapeLabel ?? ''}
         </WashiTape>
       ) : null}
       {children}
-    </Element>
+    </View>
   )
 }
 
-interface InkButtonProps {
-  children: ReactNode
-  onClick?: () => void
-  type?: 'button' | 'submit'
+type InkButtonProps = {
+  children: React.ReactNode
+  onPress?: () => void
   variant?: 'primary' | 'quiet'
   disabled?: boolean
-  className?: string
-  title?: string
+  style?: any
 }
 
-/** A ticket-stub button. Primary actions read "Pin it" or "Add to the ledger". */
 export function InkButton({
   children,
-  onClick,
-  type = 'button',
+  onPress,
   variant = 'quiet',
   disabled = false,
-  className = '',
-  title,
+  style,
 }: InkButtonProps) {
+  const isPrimary = variant === 'primary'
+
   return (
-    <button
-      type={type}
-      onClick={onClick}
+    <TouchableOpacity
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 1.5,
+          borderRadius: 3,
+          paddingVertical: 8,
+          paddingHorizontal: 16,
+          minHeight: 40,
+          gap: 6,
+          elevation: 2,
+          shadowColor: colors.ink,
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.12,
+          shadowRadius: 3,
+          backgroundColor: isPrimary ? colors.rust : colors.cream,
+          borderColor: isPrimary ? colors.rustText : colors.ink,
+          opacity: disabled ? 0.5 : 1,
+        },
+        style,
+      ]}
+      onPress={onPress}
       disabled={disabled}
-      title={title}
-      className={`ink-btn ${variant === 'primary' ? 'ink-btn-primary' : ''} ${className}`}
     >
-      {children}
-    </button>
+      <Text
+        style={{
+          color: isPrimary ? colors.cream : colors.ink,
+          fontFamily: fonts.systemBody,
+          fontSize: 13,
+          letterSpacing: 0.5,
+        }}
+      >
+        {children}
+      </Text>
+    </TouchableOpacity>
   )
 }
 
-interface WaxSealProps {
-  onClick: () => void
-  label?: string
-  disabled?: boolean
-  title: string
-}
-
-/** The round press-and-go button used for the primary "pin" action. */
-export function WaxSeal({ onClick, label = 'Pin', disabled, title }: WaxSealProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      className="wax-seal"
-    >
-      {label}
-    </button>
-  )
-}
-
-interface StampProps {
-  children: ReactNode
+type StampProps = {
+  children: React.ReactNode
   tone: 'rust' | 'sage' | 'dusty' | 'mustard'
 }
 
 const TONE: Record<StampProps['tone'], string> = {
-  rust: 'text-rust-text',
-  sage: 'text-sage-text',
-  dusty: 'text-dusty-text',
-  mustard: 'text-[#8a6420]',
+  rust: colors.rustText,
+  sage: colors.sageText,
+  dusty: colors.dustyText,
+  mustard: '#8a6420',
 }
 
-/**
- * A rubber-stamp category badge.
- *
- * The colour is never the only cue — the category name is always spelled out beside it,
- * and income/expense elsewhere always pair their colour with a word and an icon.
- */
 export function Stamp({ children, tone }: StampProps) {
   return (
-    <span className={`stamp ${TONE[tone]}`}>{children}</span>
+    <View style={{
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderWidth: 1.5,
+      borderRadius: 2,
+      opacity: 0.85,
+      transform: [{ rotate: '-2.5deg' }],
+      borderColor: TONE[tone],
+    }}>
+      <Text style={{
+        fontFamily: fonts.systemBody,
+        fontSize: 11,
+        letterSpacing: 0.8,
+        textTransform: 'uppercase',
+        color: TONE[tone],
+      }}>
+        {children}
+      </Text>
+    </View>
   )
 }
 
-interface ScrapbookStickerProps {
+type ScrapbookStickerProps = {
   title: string
   hint: string
   earned: boolean
   tone: StampProps['tone']
 }
 
-/** A scrapbook stamp: bold when earned, a faint outline when still waiting. */
 export function ScrapbookSticker({ title, hint, earned, tone }: ScrapbookStickerProps) {
   return (
-    <span
-      className={`stamp ${TONE[tone]} ${earned ? '' : 'stamp-locked'}`}
-      title={hint}
+    <View style={{
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderWidth: 1.5,
+      borderRadius: 2,
+      opacity: earned ? 0.85 : 0.28,
+      borderStyle: earned ? 'solid' : 'dashed',
+      transform: [{ rotate: '-2.5deg' }],
+      borderColor: TONE[tone],
+    }}
     >
-      {title}
-    </span>
+      <Text style={{
+        fontFamily: fonts.systemBody,
+        fontSize: 11,
+        letterSpacing: 0.8,
+        textTransform: 'uppercase',
+        color: TONE[tone],
+      }}>
+        {title}
+      </Text>
+    </View>
   )
 }
 
-interface StickyNoteProps {
-  children: ReactNode
+type StickyNoteProps = {
+  children: React.ReactNode
   label?: string
   tone?: 'warn' | 'info'
 }
 
-/** A pale mustard sticky note with a handwritten Caveat label. */
 export function StickyNote({ children, label = 'note', tone = 'info' }: StickyNoteProps) {
   return (
-    <div className="sticky-note rounded-sm p-3">
-      <p
-        className={`font-hand text-base leading-none ${
-          tone === 'warn' ? 'text-rust-text' : 'text-dusty-text'
-        }`}
-      >
+    <View style={{
+      backgroundColor: '#f6e3b4',
+      borderWidth: 1.5,
+      borderColor: colors.rustText,
+      borderStyle: 'dashed',
+      borderRadius: 2,
+      padding: 12,
+      elevation: 3,
+      shadowColor: colors.ink,
+      shadowOffset: { width: 2, height: 3 },
+      shadowOpacity: 0.12,
+      shadowRadius: 12,
+      transform: [{ rotate: '-0.6deg' }],
+    }}>
+      <Text style={{
+        fontFamily: fonts.systemHand,
+        fontSize: 14,
+        lineHeight: 1,
+        marginBottom: 6,
+        color: tone === 'warn' ? colors.rustText : colors.dustyText,
+      }}>
         {label}
-      </p>
-      <div className="mt-1.5 text-sm leading-snug text-ink-soft">{children}</div>
-    </div>
+      </Text>
+      <Text style={{
+        fontSize: 13,
+        lineHeight: 18,
+        color: colors.inkSoft,
+      }}>
+        {children}
+      </Text>
+    </View>
   )
 }
 
-/** The small rust diamond that sits in a page corner. */
-export function Ornament() {
-  return (
-    <span aria-hidden="true" className="ornament">
-      ◆
-    </span>
-  )
-}
-
-interface EmptyStateProps {
+type EmptyStateProps = {
   message: string
   caption?: string
 }
 
-/** "Nothing pinned yet. Your first page is waiting." */
 export function EmptyState({ message, caption }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <span aria-hidden="true" className="font-hand text-5xl text-rust/50">
+    <View style={{
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 24,
+      paddingVertical: 48,
+      width: '100%',
+    }}>
+      <Text style={{
+        fontFamily: fonts.systemHand,
+        fontSize: 64,
+        color: `${colors.rust}80`,
+      }}>
         ✎
-      </span>
-      <p className="font-hand text-2xl text-ink-soft">{message}</p>
-      {caption ? <p className="max-w-sm text-sm text-ink-soft/80">{caption}</p> : null}
-    </div>
+      </Text>
+      <Text style={{
+        fontFamily: fonts.systemHand,
+        fontSize: 24,
+        color: colors.inkSoft,
+        textAlign: 'center',
+      }}>
+        {message}
+      </Text>
+      {caption && (
+        <Text style={{
+          fontSize: 13,
+          color: `${colors.inkSoft}cc`,
+          textAlign: 'center',
+          maxWidth: 280,
+          lineHeight: 18,
+        }}>
+          {caption}
+        </Text>
+      )}
+    </View>
   )
 }

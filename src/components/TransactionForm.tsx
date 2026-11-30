@@ -1,4 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import {
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import { useCurrency } from '../context/CurrencyContext'
 import {
@@ -19,6 +27,7 @@ import {
   type CurrencyCode,
 } from '../utils/money'
 import { InkButton, PaperCard, StickyNote } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 interface TransactionFormProps {
   /** When present the card switches to "correct this entry" mode. */
@@ -155,7 +164,7 @@ export function TransactionForm({
     try {
       const ok = await onSubmit({
         type: state.type,
-        // Typed decimal becomes exact integer cents, before it leaves the browser.
+        // Typed decimal becomes exact integer cents, before it leaves the device.
         amountMinor: toMinor(Number(state.amount)),
         // The currency of the entry itself, which may differ from the display currency.
         currency: state.currency,
@@ -176,291 +185,324 @@ export function TransactionForm({
     }
   }
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    void submit()
-  }
-
   return (
-    <PaperCard
-      tilt={editing ? 0.5 : -0.4}
-      tape={editing ? 'rust' : 'mustard'}
-      tapePosition="top-left"
-      tapeLabel={editing ? 'correcting' : 'new entry'}
-      className="p-5 sm:p-6"
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg }}
     >
-      <h2 className="font-display text-xl font-bold text-ink">
-        {editing ? 'Correct this entry' : 'Pin a new entry'}
-      </h2>
+      <StatusBar barStyle="auto" />
 
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+      <PaperCard
+        tilt={editing ? 0.5 : -0.4}
+        tape={editing ? 'rust' : 'mustard'}
+        tapePosition="top-left"
+        tapeLabel={editing ? 'correcting' : 'new entry'}
+        style={{ padding: spacing.lg }}
+      >
+        <Text style={{
+          fontFamily: fonts.systemDisplay,
+          fontSize: 20,
+          fontWeight: 'bold',
+          color: colors.ink,
+        }}>
+          {editing ? 'Correct this entry' : 'Pin a new entry'}
+        </Text>
+
         {/* income / expense toggle */}
-        <fieldset>
-          <legend className="mb-1.5 font-hand text-lg text-dusty-text">
-            what kind of entry?
-          </legend>
-
-          <div className="flex gap-3">
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            What kind of entry?
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
             {(['expense', 'income'] as const).map((option) => {
               const selected = state.type === option
-
               return (
-                <button
+                <TouchableOpacity
                   key={option}
-                  type="button"
-                  onClick={() => switchType(option)}
-                  aria-pressed={selected}
-                  className={`flex-1 border-2 border-dashed px-3 py-2 text-sm transition-colors ${
-                    selected
-                      ? option === 'income'
-                        ? 'border-sage bg-sage/15 text-sage-text'
-                        : 'border-rust bg-rust/15 text-rust-text'
-                      : 'border-ink/25 text-ink-soft hover:border-ink/45'
-                  }`}
+                  onPress={() => switchType(option)}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderWidth: 2,
+                    borderStyle: 'dashed',
+                    paddingVertical: 10,
+                    borderColor: selected
+                      ? (option === 'income' ? colors.sage : colors.rust)
+                      : `${colors.ink}25`,
+                    backgroundColor: selected
+                      ? (option === 'income' ? `${colors.sage}1a` : `${colors.rust}1a`)
+                      : `${colors.cream}60`,
+                    borderRadius: 2,
+                  }}
                 >
-                  <span aria-hidden="true" className="mr-1">
+                  <Text style={{
+                    fontSize: 13,
+                    color: selected
+                      ? (option === 'income' ? colors.sageText : colors.rustText)
+                      : `${colors.inkSoft}99`,
+                    fontFamily: fonts.systemBody,
+                    marginRight: 4,
+                  }}>
                     {option === 'income' ? '↑' : '↓'}
-                  </span>
-                  {option === 'income' ? 'Money in' : 'Money out'}
-                </button>
+                  </Text>
+                  <Text style={{
+                    fontSize: 13,
+                    color: selected
+                      ? (option === 'income' ? colors.sageText : colors.rustText)
+                      : `${colors.inkSoft}99`,
+                    fontFamily: fonts.systemBody,
+                  }}>
+                    {option === 'income' ? 'Money in' : 'Money out'}
+                  </Text>
+                </TouchableOpacity>
               )
             })}
-          </div>
-        </fieldset>
+          </View>
+        </View>
 
         {/* amount + currency */}
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="amount"
-              className="mb-1 block font-hand text-lg text-dusty-text"
-            >
-              how much?
-            </label>
-
-            <div className="flex items-baseline gap-2">
-              <span className="font-body text-lg text-ink-soft">
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              How much?
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+              <Text style={{
+                fontSize: 16,
+                color: colors.inkSoft,
+                fontFamily: fonts.systemBody,
+              }}>
                 {options[state.currency].symbol}
-              </span>
-
-              <input
-                id="amount"
-                name="amount"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
+              </Text>
+              <TextInput
+                keyboardType="numeric"
                 placeholder="0.00"
                 value={state.amount}
-                onChange={(event) =>
-                  setState((current) => ({ ...current, amount: event.target.value }))
-                }
-                aria-invalid={Boolean(amountError)}
-                aria-describedby={amountError ? 'amount-error' : undefined}
-                className="ink-input tabular"
+                onChangeText={(text) => setState((current) => ({ ...current, amount: text }))}
+                style={{
+                  borderBottomWidth: 1.5,
+                  borderColor: `${colors.ink}75`,
+                  paddingVertical: 8,
+                  fontSize: 16,
+                  color: colors.ink,
+                  fontFamily: fonts.systemBody,
+                  minHeight: 44,
+                  flex: 1,
+                }}
+                placeholderTextColor={`${colors.inkSoft}88`}
               />
-            </div>
-
-            {amountError ? (
-              <p
-                id="amount-error"
-                role="alert"
-                className="mt-1 font-hand text-base text-rust-text"
-              >
-                {amountIsEmpty
-                  ? 'enter an amount'
-                  : 'enter an amount greater than zero'}
-              </p>
-            ) : null}
-          </div>
-
-          {/* The currency of THIS entry, not the one the ledger is read in. */}
-          <div>
-            <label
-              htmlFor="entry-currency"
-              className="mb-1 block font-hand text-lg text-dusty-text"
+              {amountError && (
+                <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                  {amountIsEmpty
+                    ? 'Enter an amount'
+                    : 'Enter an amount greater than zero'}
+                </Text>
+              )}
+            </View>
+          </View>
+          <View style={{ gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              In which?
+            </Text>
+            <TouchableOpacity
+              onPress={() => {}}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 8,
+                minHeight: 44,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
             >
-              in which?
-            </label>
-
-            <select
-              id="entry-currency"
-              name="currency"
-              value={state.currency}
-              onChange={(event) =>
-                setState((current) => ({
-                  ...current,
-                  currency: event.target.value as CurrencyCode,
-                }))
-              }
-              className="ink-input ink-select sm:w-32"
-            >
-              {(Object.keys(options) as CurrencyCode[]).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-
-            {state.currency !== display ? (
-              <p className="mt-1 font-hand text-sm text-dusty-text">
-                read as {options[display].symbol}
-                {options[display].label}
-              </p>
-            ) : null}
-          </div>
-        </div>
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {state.currency}
+              </Text>
+            </TouchableOpacity>
+            {state.currency !== display && (
+              <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 12, color: colors.dustyText }}>
+                Read as {options[display].symbol} {options[display].label}
+              </Text>
+            )}
+          </View>
+        </View>
 
         {/* category + date */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor="category"
-              className="mb-1 block font-hand text-lg text-dusty-text"
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              Which category?
+            </Text>
+            <TouchableOpacity
+              onPress={() => {}}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 8,
+                minHeight: 44,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
             >
-              which category?
-            </label>
-
-            <select
-              id="category"
-              name="category"
-              value={state.category}
-              onChange={(event) =>
-                setState((current) => ({ ...current, category: event.target.value }))
-              }
-              className="ink-input ink-select"
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {state.type === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]}
+              </Text>
+            </TouchableOpacity>
+            {touched && categoryUnknown && (
+              <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                Pick a valid category
+              </Text>
+            )}
+          </View>
+          <View style={{ gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              Which day?
+            </Text>
+            <TouchableOpacity
+              onPress={() => {}}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 8,
+                minHeight: 44,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
             >
-              {categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-            {touched && categoryUnknown ? (
-              <p
-                role="alert"
-                className="mt-1 font-hand text-base text-rust-text"
-              >
-                pick a valid category
-              </p>
-            ) : null}
-          </div>
-
-          <div>
-            <label
-              htmlFor="date"
-              className="mb-1 block font-hand text-lg text-dusty-text"
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {state.date}
+              </Text>
+            </TouchableOpacity>
+            {dateError && (
+              <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                Choose a valid date
+              </Text>
+            )}
+          </View>
+          <View style={{ gap: spacing.sm }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              What time?
+            </Text>
+            <TouchableOpacity
+              onPress={() => {}}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 8,
+                minHeight: 44,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
             >
-              which day?
-            </label>
-
-            <input
-              id="date"
-              name="date"
-              type="date"
-              value={state.date}
-              onChange={(event) =>
-                setState((current) => ({ ...current, date: event.target.value }))
-              }
-              className="ink-input tabular"
-            />
-            {dateError ? (
-              <p role="alert" className="mt-1 font-hand text-base text-rust-text">
-                choose a valid date
-              </p>
-            ) : null}
-          </div>
-
-          <div>
-            <label
-              htmlFor="time"
-              className="mb-1 block font-hand text-lg text-dusty-text"
-            >
-              what time?
-            </label>
-
-            <input
-              id="time"
-              name="time"
-              type="time"
-              value={state.time}
-              onChange={(event) =>
-                setState((current) => ({ ...current, time: event.target.value }))
-              }
-              aria-invalid={touched && !timeIsValid}
-              className="ink-input tabular"
-            />
-            {touched && !timeIsValid ? (
-              <p role="alert" className="mt-1 font-hand text-base text-rust-text">
-                choose a valid time
-              </p>
-            ) : null}
-          </div>
-          </div>
-        </div>
+              <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                {state.time}
+              </Text>
+            </TouchableOpacity>
+            {touched && !timeIsValid && (
+              <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                Choose a valid time
+              </Text>
+            )}
+          </View>
+        </View>
 
         {/* note */}
-        <div>
-          <label
-            htmlFor="description"
-            className="mb-1 block font-hand text-lg text-dusty-text"
-          >
-            a note for later? (optional)
-          </label>
-
-          <input
-            id="description"
-            name="description"
-            type="text"
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            A note for later? (optional)
+          </Text>
+          <TextInput
             maxLength={500}
             placeholder="Sunday market"
             value={state.description}
-            onChange={(event) =>
-              setState((current) => ({ ...current, description: event.target.value }))
-            }
-            className="ink-input"
+            onChangeText={(text) => setState((current) => ({ ...current, description: text }))}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 16,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
           />
-        </div>
+        </View>
 
         {/* actions */}
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <InkButton variant="primary" type="submit" disabled={saving}>
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <InkButton variant="primary" onPress={submit} disabled={saving}>
             {editing ? 'Save correction' : 'Add to the ledger'}
           </InkButton>
-
-          {submitError ? (
-            <p role="alert" className="basis-full font-hand text-base text-rust-text">
+          {submitError && (
+            <Text style={{ fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
               {submitError}
-            </p>
-          ) : null}
-
-          {editing && onCancelEdit ? (
-            <InkButton onClick={onCancelEdit} disabled={saving}>
+            </Text>
+          )}
+          {editing && onCancelEdit && (
+            <InkButton onPress={onCancelEdit} disabled={saving}>
               Leave it as it was
             </InkButton>
-          ) : null}
+          )}
+        </View>
 
-          {saving ? (
-            <span className="font-hand text-lg text-dusty-text">pinning…</span>
-          ) : null}
-        </div>
-      </form>
+        {saving && (
+          <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
+            Pinning…
+          </Text>
+        )}
 
-      {state.type === 'income' ? (
-        <div className="mt-5">
-          <StickyNote label="good to know" tone="info">
-            Income entries join the month&apos;s total straight away, so the balance
-            updates as soon as this is pinned.
-          </StickyNote>
-        </div>
-      ) : null}
+        {state.type === 'income' && (
+          <View style={{ marginTop: spacing.lg }}>
+            <StickyNote label="Good to know" tone="info">
+  Income entries join the month&apos;s total straight away, so the balance
+  updates as soon as this is pinned.
+</StickyNote>
+          </View>
+        )}
 
-      {editing ? (
-        <p className="mt-4 border-t border-dashed border-ink/20 pt-3 text-xs text-ink-soft/80">
-          Correcting {formatDateTime(editing.date)}. The owner of this entry stays the same
-          - it is always read from your token, never from the form.
-        </p>
-      ) : null}
-    </PaperCard>
+        {editing && (
+          <View style={{ marginTop: spacing.lg, borderTopWidth: 1, borderColor: `${colors.ink}25`, borderStyle: 'dashed', paddingTop: spacing.sm }}>
+            <Text style={{ marginTop: 4, fontSize: 11, color: `${colors.inkSoft}b3` }}>
+              Correcting {formatDateTime(editing.date)}. The owner of this entry stays the same — it is always read from your token, never from the form.
+            </Text>
+          </View>
+        )}
+      </PaperCard>
+    </ScrollView>
   )
 }

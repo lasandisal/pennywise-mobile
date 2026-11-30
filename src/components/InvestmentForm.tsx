@@ -1,4 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import {
+  FlatList,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import { useCurrency } from '../context/CurrencyContext'
 import {
@@ -15,6 +24,7 @@ import {
   type CurrencyCode,
 } from '../utils/money'
 import { InkButton, PaperCard } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   savings: 'Savings pot',
@@ -115,195 +125,272 @@ export function InvestmentForm({
     }
   }
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    void submit()
-  }
-
   return (
-    <PaperCard
-      tilt={editing ? 0.4 : -0.3}
-      tape={editing ? 'rust' : 'sage'}
-      tapePosition="top-left"
-      tapeLabel={editing ? 'correcting' : 'new holding'}
-      className="p-5 sm:p-6"
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg }}
     >
-      <h2 className="font-display text-xl font-bold text-ink">
-        {editing ? 'Correct this holding' : 'Press into the vault'}
-      </h2>
+      <StatusBar barStyle="auto" />
 
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
-        <div>
-          <label htmlFor="holding-name" className="mb-1 block font-hand text-lg text-dusty-text">
-            what is it called?
-          </label>
-          <input
+      <PaperCard
+        tilt={editing ? 0.4 : -0.3}
+        tape={editing ? 'rust' : 'sage'}
+        tapePosition="top-left"
+        tapeLabel={editing ? 'correcting' : 'new holding'}
+        style={{ padding: spacing.lg }}
+      >
+        <Text style={{
+          fontFamily: fonts.systemDisplay,
+          fontSize: 20,
+          fontWeight: 'bold',
+          color: colors.ink,
+        }}>
+          {editing ? 'Correct this holding' : 'Press into the vault'}
+        </Text>
+
+        {/* Name */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            What is it called?
+          </Text>
+          <TextInput
             id="holding-name"
-            type="text"
-            maxLength={80}
             placeholder="Emergency fund"
             value={state.name}
-            onChange={(event) =>
-              setState((current) => ({ ...current, name: event.target.value }))
-            }
-            className="ink-input"
+            onChangeText={text => setState((current) => ({ ...current, name: text }))}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 16,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
+            maxLength={80}
           />
           {nameError ? (
-            <p role="alert" className="mt-1 font-hand text-base text-rust-text">
-              give it a name
-            </p>
+            <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+              Give it a name
+            </Text>
           ) : null}
-        </div>
+        </View>
 
-        <fieldset>
-          <legend className="mb-1.5 font-hand text-lg text-dusty-text">what kind?</legend>
-          <div className="grid grid-cols-2 gap-2">
+        {/* Kind */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            What kind?
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {INVESTMENT_KINDS.map((kind) => {
               const selected = state.kind === kind
-
               return (
-                <button
+                <TouchableOpacity
                   key={kind}
-                  type="button"
-                  onClick={() => setState((current) => ({ ...current, kind }))}
-                  aria-pressed={selected}
-                  className={`border-2 border-dashed px-2 py-1.5 text-sm transition-colors ${
-                    selected
-                      ? 'border-sage bg-sage/15 text-sage-text'
-                      : 'border-ink/25 text-ink-soft hover:border-ink/45'
-                  }`}
+                  onPress={() => setState((current) => ({ ...current, kind }))}
+                  style={{
+                    borderWidth: 2,
+                    borderStyle: 'dashed',
+                    paddingHorizontal: 8,
+                    paddingVertical: 6,
+                    borderColor: selected ? colors.sage : `${colors.ink}25`,
+                    backgroundColor: selected ? `${colors.sage}1a` : `${colors.cream}60`,
+                    borderRadius: 2,
+                  }}
                 >
-                  {KIND_LABEL[kind]}
-                </button>
+                  <Text style={{
+                    fontSize: 13,
+                    color: selected ? colors.sageText : `${colors.inkSoft}99`,
+                    fontFamily: fonts.systemBody,
+                  }}>
+                    {KIND_LABEL[kind]}
+                  </Text>
+                </TouchableOpacity>
               )
             })}
-          </div>
-        </fieldset>
+          </View>
+        </View>
 
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          <div>
-            <label htmlFor="holding-amount" className="mb-1 block font-hand text-lg text-dusty-text">
-              what did you put in?
-            </label>
-            <div className="flex items-baseline gap-2">
-              <span className="font-body text-lg text-ink-soft">
-                {options[state.currency].symbol}
-              </span>
-              <input
-                id="holding-amount"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="0.00"
-                value={state.amount}
-                onChange={(event) =>
-                  setState((current) => ({ ...current, amount: event.target.value }))
-                }
-                className="ink-input tabular"
-              />
-            </div>
+        {/* Amount */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            What did you put in?
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+            <Text style={{ fontSize: 16, color: colors.inkSoft, fontFamily: fonts.systemBody }}>
+              {options[state.currency].symbol}
+            </Text>
+            <TextInput
+              id="holding-amount"
+              keyboardType="numeric"
+              placeholder="0.00"
+              value={state.amount}
+              onChangeText={text => setState((current) => ({ ...current, amount: text }))}
+              style={{
+                borderBottomWidth: 1.5,
+                borderColor: `${colors.ink}75`,
+                paddingVertical: 8,
+                fontSize: 16,
+                color: colors.ink,
+                fontFamily: fonts.systemBody,
+                minHeight: 44,
+                flex: 1,
+              }}
+              placeholderTextColor={`${colors.inkSoft}88`}
+            />
             {amountError ? (
-              <p role="alert" className="mt-1 font-hand text-base text-rust-text">
-                enter an amount greater than zero
-              </p>
+              <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                Enter an amount greater than zero
+              </Text>
             ) : null}
-          </div>
+          </View>
+        </View>
 
-          <div>
-            <label htmlFor="holding-currency" className="mb-1 block font-hand text-lg text-dusty-text">
-              in
-            </label>
-            <select
-              id="holding-currency"
-              value={state.currency}
-              onChange={(event) =>
-                setState((current) => ({
-                  ...current,
-                  currency: event.target.value as CurrencyCode,
-                }))
-              }
-              className="ink-input"
-            >
-              {Object.keys(options).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        {/* Currency */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            In
+          </Text>
+          <TouchableOpacity
+            onPress={() => {}}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              minHeight: 44,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+              {state.currency}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-        <div>
-          <label htmlFor="holding-current" className="mb-1 block font-hand text-lg text-dusty-text">
-            what is it worth now? (optional)
-          </label>
-          <input
+        {/* Current value */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            What is it worth now? (optional)
+          </Text>
+          <TextInput
             id="holding-current"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="same as what you put in"
+            keyboardType="numeric"
+            placeholder="Same as what you put in"
             value={state.current}
-            onChange={(event) =>
-              setState((current) => ({ ...current, current: event.target.value }))
-            }
-            className="ink-input tabular"
+            onChangeText={text => setState((current) => ({ ...current, current: text }))}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 16,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
           />
           {currentError ? (
-            <p role="alert" className="mt-1 font-hand text-base text-rust-text">
-              enter zero or more
-            </p>
+            <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+              Enter zero or more
+            </Text>
           ) : null}
-        </div>
+        </View>
 
-        <div>
-          <label htmlFor="holding-opened" className="mb-1 block font-hand text-lg text-dusty-text">
-            when did you open it?
-          </label>
-          <input
-            id="holding-opened"
-            type="date"
-            value={state.openedAt}
-            onChange={(event) =>
-              setState((current) => ({ ...current, openedAt: event.target.value }))
-            }
-            className="ink-input"
-          />
-        </div>
+        {/* Opened at */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            When did you open it?
+          </Text>
+          <TouchableOpacity
+            onPress={() => {}}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              minHeight: 44,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+              {state.openedAt}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-        <div>
-          <label htmlFor="holding-note" className="mb-1 block font-hand text-lg text-dusty-text">
-            a note for later? (optional)
-          </label>
-          <input
+        {/* Note */}
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 16,
+            color: colors.dustyText,
+          }}>
+            A note for later? (optional)
+          </Text>
+          <TextInput
             id="holding-note"
-            type="text"
-            maxLength={500}
             placeholder="NSB passbook"
             value={state.note}
-            onChange={(event) =>
-              setState((current) => ({ ...current, note: event.target.value }))
-            }
-            className="ink-input"
+            onChangeText={text => setState((current) => ({ ...current, note: text }))}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 16,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
+            maxLength={500}
           />
-        </div>
+        </View>
 
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <InkButton variant="primary" type="submit" disabled={saving}>
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <InkButton variant="primary" onPress={submit} disabled={saving}>
             {editing ? 'Save correction' : 'Add to the vault'}
           </InkButton>
-
           {editing && onCancelEdit ? (
-            <InkButton onClick={onCancelEdit} disabled={saving}>
+            <InkButton onPress={onCancelEdit} disabled={saving}>
               Leave it as it was
             </InkButton>
           ) : null}
+        </View>
 
-          {saving ? (
-            <span className="font-hand text-lg text-dusty-text">saving…</span>
-          ) : null}
-        </div>
-      </form>
-    </PaperCard>
+        {saving ? (
+          <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
+            Saving…
+          </Text>
+        ) : null}
+      </PaperCard>
+    </ScrollView>
   )
 }

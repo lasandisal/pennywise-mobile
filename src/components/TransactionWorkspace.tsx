@@ -1,4 +1,11 @@
 import { useState } from 'react'
+import {
+  ScrollView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import type { CreateTransactionInput, ReceiptDraft, Transaction } from '../types'
 import { toCurrencyCode } from '../utils/money'
@@ -7,6 +14,7 @@ import { ReceiptClip } from './ReceiptClip'
 import { TransactionForm } from './TransactionForm'
 import { VoiceClip } from './VoiceClip'
 import { PaperCard } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 type EntryMode = 'manual' | 'voice' | 'receipt'
 
@@ -64,42 +72,83 @@ export function TransactionWorkspace({
   }
 
   return (
-    <section className="flex flex-col gap-5">
-      <PaperCard tilt={-0.3} tape="mustard" tapePosition="top-left" tapeLabel="new entry" className="p-5 sm:p-7">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="font-hand text-lg text-dusty-text">
-              {editing ? 'Make a correction' : 'Choose how to add it'}
-            </p>
-            <h2 className="font-display text-2xl font-bold text-ink">
-              {editing ? 'Edit transaction' : 'Add transaction'}
-            </h2>
-          </div>
-          <p className="text-sm text-ink-soft">
-            {editing ? 'Update the entry, then save your changes.' : 'Review everything before it reaches the ledger.'}
-          </p>
-        </div>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
+    >
+      <StatusBar barStyle="auto" />
 
-        <div className="mt-5 grid gap-2 sm:grid-cols-3" role="tablist" aria-label="Transaction input method">
+      <PaperCard
+        tilt={-0.3}
+        tape="mustard"
+        tapePosition="top-left"
+        tapeLabel="new entry"
+        style={{ padding: spacing.lg }}
+      >
+        <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' }}>
+          <View>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              {editing ? 'Make a correction' : 'Choose how to add it'}
+            </Text>
+            <Text style={{
+              fontFamily: fonts.systemDisplay,
+              fontSize: 24,
+              fontWeight: 'bold',
+              color: colors.ink,
+              marginTop: 4,
+            }}>
+              {editing ? 'Edit transaction' : 'Add transaction'}
+            </Text>
+          </View>
+          <Text style={{
+            fontSize: 13,
+            color: colors.inkSoft,
+          }}>
+            {editing ? 'Update the entry, then save your changes.' : 'Review everything before it reaches the ledger.'}
+          </Text>
+        </View>
+
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           {MODES.map((item) => (
-            <button
+            <TouchableOpacity
               key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={mode === item.key}
-              onClick={() => selectMode(item.key)}
+              onPress={() => selectMode(item.key)}
               disabled={Boolean(editing) || saving}
-              className={`border-2 border-dashed px-3 py-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                mode === item.key
-                  ? 'border-rust bg-rust/10 text-rust-text'
-                  : 'border-ink/20 text-ink-soft hover:border-ink/40 hover:text-ink'
-              }`}
+              style={{
+                borderWidth: 2,
+                borderStyle: 'dashed',
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+                borderColor: mode === item.key ? colors.rust : `${colors.ink}25`,
+                backgroundColor: mode === item.key ? `${colors.rust}1a` : `${colors.cream}60`,
+                borderRadius: 2,
+                flex: 1,
+                minWidth: 100,
+                alignItems: 'center',
+              }}
             >
-              <span aria-hidden="true" className="mr-1.5">{item.icon}</span>
-              {item.label}
-            </button>
+              <Text style={{
+                fontSize: 16,
+                color: mode === item.key ? colors.rustText : `${colors.inkSoft}99`,
+                fontFamily: fonts.systemHand,
+                marginRight: 4,
+              }}>
+                {item.icon}
+              </Text>
+              <Text style={{
+                fontSize: 12,
+                color: mode === item.key ? colors.rustText : `${colors.inkSoft}99`,
+                fontFamily: fonts.systemBody,
+              }}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
           ))}
-        </div>
+        </View>
       </PaperCard>
 
       {mode === 'voice' ? <VoiceClip onParsed={handleDraftParsed} /> : null}
@@ -113,6 +162,6 @@ export function TransactionWorkspace({
         onSubmit={onSubmit}
         onCancelEdit={onCancelEdit}
       />
-    </section>
+    </ScrollView>
   )
 }

@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  Image,
+} from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
 
 import { ApiError, api } from '../api/client'
 import { useCurrency } from '../context/CurrencyContext'
 import type { ReceiptDraft } from '../types'
 import { InkButton, PaperCard, StickyNote, WashiTape } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 /** Rejected before upload, so a huge photo never leaves the device. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -11,47 +22,6 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 interface ReceiptClipProps {
   /** A finished draft pre-fills the pin-a-new-entry form. */
   onParsed: (draft: ReceiptDraft) => void
-}
-
-/** Reads a File into a data URL, downscaling first so phone photos stay reasonable. */
-async function fileToDataUrl(file: File): Promise<string> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('That file could not be read.'))
-    reader.onload = () => resolve(String(reader.result))
-    reader.readAsDataURL(file)
-  })
-
-  // Phone cameras produce 4-8 MB files. Downscaling in the browser costs nothing and
-  // keeps both the upload and the model's token bill down; receipts are still perfectly
-  // legible at 1600px on the long edge.
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const element = new Image()
-    element.onerror = () => reject(new Error('That image could not be opened.'))
-    element.onload = () => resolve(element)
-    element.src = dataUrl
-  })
-
-  const MAX_EDGE = 1600
-  const scale = Math.min(1, MAX_EDGE / Math.max(image.width, image.height))
-
-  if (scale === 1 && dataUrl.length < MAX_IMAGE_BYTES * 1.4) {
-    return dataUrl
-  }
-
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(image.width * scale)
-  canvas.height = Math.round(image.height * scale)
-
-  const context = canvas.getContext('2d')
-
-  if (!context) {
-    return dataUrl
-  }
-
-  context.drawImage(image, 0, 0, canvas.width, canvas.height)
-
-  return canvas.toDataURL('image/jpeg', 0.85)
 }
 
 /**
@@ -70,7 +40,6 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<ReceiptDraft | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   /** Whether Pennywise can actually store this code, not merely recognise it. */
   const isSupported = (code: string) => code.toUpperCase() in options
@@ -99,32 +68,46 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     setDraft(null)
     setError(null)
     setHint('')
-    if (inputRef.current) inputRef.current.value = ''
   }, [])
 
-  async function handleFile(file: File | undefined) {
-    if (!file) return
-
-    setError(null)
-    setDraft(null)
-
-    if (!file.type.startsWith('image/')) {
-      setError('That is not an image. A photo of the receipt works best.')
+  async function pickImage() {
+    // Request camera roll permission
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (permissionResult.granted !== true) {
+      setError('Photo library access is required to pick a receipt.')
       return
     }
 
-    if (file.size > MAX_IMAGE_BYTES) {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsMultipleSelection: false,
+      aspect: [4, 3],
+      quality: 0.8,
+      base64: true,
+    })
+
+    if (result.canceled || !result.assets?.[0]) return
+
+    const asset = result.assets[0]
+    if (!asset.base64) return
+
+    const fileSize = (asset.base64.length * 3) / 4
+    if (fileSize > MAX_IMAGE_BYTES) {
       setError('That photo is too large. Try a smaller one.')
       return
     }
 
+    setError(null)
+    setDraft(null)
+    setReading(true)
+
     try {
-      setReading(true)
-      const dataUrl = await fileToDataUrl(file)
+      setPreview(`data:image/jpeg;base64,${asset.base64}`)
 
-      setPreview(dataUrl)
-
-      const result = await api.parseReceipt(dataUrl, hint || undefined)
+      const result = await api.parseReceipt(
+        `data:image/jpeg;base64,${asset.base64}`,
+        hint || undefined,
+      )
 
       setDraft(result.data)
       onParsed(result.data)
@@ -142,146 +125,153 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   // The card is always rendered. Hiding it entirely meant someone could not tell
   // whether the feature was missing, broken, or simply not set up yet.
   return (
-    <PaperCard
-      tilt={0.6}
-      tape="dusty"
-      tapePosition="top-right"
-      tapeLabel="clipping"
-      className="p-4 sm:p-5"
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
     >
-      <h2 className="font-display text-lg font-bold text-ink">
-        Read a receipt for me
-      </h2>
+      <StatusBar barStyle="auto" />
 
-      <p className="mt-0.5 font-hand text-base text-dusty-text">
-        drop in a photo — a printed receipt or your own handwriting
-      </p>
+      <PaperCard
+        tilt={0.6}
+        tape="dusty"
+        tapePosition="top-right"
+        tapeLabel="clipping"
+        style={{ padding: spacing.lg }}
+      >
+        <Text style={{
+          fontFamily: fonts.systemDisplay,
+          fontSize: 18,
+          fontWeight: 'bold',
+          color: colors.ink,
+        }}>
+          Read a receipt for me
+        </Text>
 
-      {mocked ? (
-        <div className="mt-3">
+        <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
+          Drop in a photo — a printed receipt or your own handwriting
+        </Text>
+
+        {mocked ? (
           <StickyNote label="demo mode" tone="warn">
             No model is connected, so readings are made up. Everything else — upload,
-            prefill, saving — is real. Set <b>OPENAI_API_KEY</b> to switch it on.
+            prefill, saving — is real. Set OPENAI_API_KEY to switch it on.
           </StickyNote>
-        </div>
-      ) : null}
+        ) : null}
 
-      {/* The file input is the button, so the system camera opens on a phone. */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="sr-only"
-        aria-label="Choose a receipt photo"
-        disabled={available === false}
-        onChange={(event) => void handleFile(event.target.files?.[0])}
-      />
+        {/* The button triggers the image picker, which opens the system camera or gallery on a phone. */}
+        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+          <InkButton
+            onPress={pickImage}
+            disabled={reading || available === false}
+          >
+            {reading ? 'Reading…' : 'Choose a photo'}
+          </InkButton>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <InkButton
-          onClick={() => inputRef.current?.click()}
-          disabled={reading || available === false}
-          className="text-sm"
-        >
-          {reading ? 'Reading…' : 'Choose a photo'}
-        </InkButton>
+          {preview ? (
+            <InkButton onPress={reset} disabled={reading}>
+              Clear
+            </InkButton>
+          ) : null}
+        </View>
+
+        {available === false ? (
+          <StickyNote label="not set up yet" tone="warn">
+  Reading receipts needs an OPENAI_API_KEY in the backend&apos;s .env. Add one and
+  restart, or set RECEIPT_MOCK=true to try the flow with made-up readings.
+</StickyNote>
+        ) : null}
+
+        {/* An extra clue measurably helps on handwriting, where the pixels are ambiguous. */}
+        <View style={{ marginTop: spacing.lg }}>
+          <Text style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 14,
+            color: colors.dustyText,
+          }}>
+            Anything to add? (optional)
+          </Text>
+          <TextInput
+            id="receipt-hint"
+            placeholder="Dinner with friends"
+            value={hint}
+            onChangeText={setHint}
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 14,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 44,
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
+            maxLength={200}
+          />
+        </View>
 
         {preview ? (
-          <InkButton onClick={reset} disabled={reading} className="text-sm">
-            Clear
-          </InkButton>
-        ) : null}
-      </div>
+          <View style={{ marginTop: spacing.lg }}>
+            <View
+              style={{
+                backgroundColor: '#ece0c4',
+                borderRadius: 2,
+                overflow: 'hidden',
+                marginBottom: spacing.sm,
+              }}
+            >
+              <Image
+                source={{ uri: preview }}
+                style={{ width: '100%', height: 200 }}
+                resizeMode="contain"
+              />
+              <WashiTape colour="sage" position="top-centre" rotate={-3}>
+                {reading ? 'reading…' : draft ? 'read' : 'not yet read'}
+              </WashiTape>
+            </View>
 
-      {available === false ? (
-        <div className="mt-4">
-          <StickyNote label="not set up yet" tone="warn">
-            Reading receipts needs an <b>OPENAI_API_KEY</b> in the backend&apos;s
-            <b> .env</b>. Add one and restart, or set <b>RECEIPT_MOCK=true</b> to try
-            the flow with made-up readings.
-          </StickyNote>
-        </div>
-      ) : null}
-
-      {/* An extra clue measurably helps on handwriting, where the pixels are ambiguous. */}
-      <div className="mt-3">
-        <label htmlFor="receipt-hint" className="mb-1 block font-hand text-base text-dusty-text">
-          anything to add? (optional)
-        </label>
-
-        <input
-          id="receipt-hint"
-          type="text"
-          maxLength={200}
-          placeholder="dinner with friends"
-          value={hint}
-          onChange={(event) => setHint(event.target.value)}
-          className="ink-input text-sm"
-        />
-      </div>
-
-      {preview ? (
-        <figure className="mt-4">
-          <div className="polaroid relative overflow-hidden p-2 pt-6">
-            <WashiTape colour="sage" position="top-centre" rotate={-3}>
-              {reading ? 'reading…' : draft ? 'read' : 'not yet read'}
-            </WashiTape>
-
-            <img
-              src={preview}
-              alt="The receipt you chose"
-              className={`max-h-56 w-full object-contain ${
-                reading ? 'opacity-60' : ''
-              }`}
-            />
-          </div>
-
-          <figcaption className="mt-1.5 text-center font-hand text-base text-dusty-text">
-            {reading
-              ? 'reading the numbers…'
-              : draft
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 14,
+              color: colors.dustyText,
+              textAlign: 'center',
+            }}>
+              {reading
+                ? 'Reading the numbers…'
+                : draft
                 ? draft.mocked
                   ? 'DEMO reading — check the form, then pin it'
-                  : 'draft filled in beside — check it before pinning'
+                  : 'Draft filled in beside — check it before pinning'
                 : 'not read yet'}
-          </figcaption>
-        </figure>
-      ) : null}
+            </Text>
+          </View>
+        ) : null}
 
-      {error ? (
-        <div className="mt-4">
+        {error ? (
           <StickyNote label="could not read it" tone="warn">
             {error}
           </StickyNote>
-        </div>
-      ) : null}
+        ) : null}
 
-      {draft && !isSupported(draft.currency) ? (
-        <div className="mt-4">
+        {draft && !isSupported(draft.currency) ? (
           <StickyNote label="currency not supported" tone="warn">
-            Pennywise cannot store <b>{draft.currency}</b> yet, so the form has been set
-            to <b>{display}</b>. Check the amount before pinning it.
+            Pennywise cannot store {draft.currency} yet, so the form has been set to
+            {display}. Check the amount before pinning it.
           </StickyNote>
-        </div>
-      ) : draft && draft.currency !== display ? (
-        <div className="mt-4">
+        ) : draft && draft.currency !== display ? (
           <StickyNote label="read from the receipt" tone="info">
-            This looks like it was paid in <b>{draft.currency}</b>, so the form is set
-            to record it that way while your pages read <b>{display}</b>. Change the
-            currency in the form if that is not right.
+            This looks like it was paid in {draft.currency}, so the form is set to record
+            it that way while your pages read {display}. Change the currency in the form
+            if that is not right.
           </StickyNote>
-        </div>
-      ) : null}
+        ) : null}
 
-      {draft && !draft.confident ? (
-        <div className="mt-4">
+        {draft && !draft.confident ? (
           <StickyNote label="amount not found" tone="warn">
-            The amount could not be read from the photo, so it has been left blank for
-            you to fill in. Everything else was filled in.
+            The amount could not be read from the photo, so it has been left blank for you
+            to fill in. Everything else was filled in.
           </StickyNote>
-        </div>
-      ) : null}
-    </PaperCard>
+        ) : null}
+      </PaperCard>
+    </ScrollView>
   )
 }

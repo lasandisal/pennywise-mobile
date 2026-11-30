@@ -8,6 +8,7 @@
  */
 
 import { SecureStore } from '../utils/secureStore'
+import type { ReceiptDraft } from '../types'
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number) {
@@ -80,6 +81,18 @@ export const api = {
     if (params?.limit) search.set('limit', String(params.limit))
     return request<{ items: unknown[]; pagination: { total: number; totalPages: number } }>(`/activity?${search}`)
   },
+  receiptStatus: () => request<{ data: { configured: boolean; mocked: boolean } }>('/receipts/status'),
+  parseReceipt: (dataUrl: string, hint?: string) =>
+    request<{ data: ReceiptDraft }>('/receipts/parse', {
+      method: 'POST',
+      body: { dataUrl, hint },
+    }),
+  voiceStatus: () => request<{ data: { configured: boolean; mocked: boolean } }>('/voice/status'),
+  parseVoice: (input: { transcript: string; asOf: string; locale: string }) =>
+    request<{ data: ReceiptDraft }>('/voice/parse', {
+      method: 'POST',
+      body: input,
+    }),
 }
 
 export function setToken(token: string | null) {

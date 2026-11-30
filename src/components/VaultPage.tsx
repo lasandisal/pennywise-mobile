@@ -1,4 +1,13 @@
 import { useMemo, useState } from 'react'
+import {
+  FlatList,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 
 import { useCurrency } from '../context/CurrencyContext'
 import type { Investment, InvestmentKind } from '../types'
@@ -6,6 +15,7 @@ import { formatShortDate } from '../utils/formatDate'
 import { toDateInputValue, toTimeInputValue } from '../utils/formatDate'
 import { isValidAmount, toMinor } from '../utils/money'
 import { EmptyState, InkButton, PaperCard, Stamp } from './ui'
+import { colors, fonts, spacing } from '../theme/native'
 
 const KIND_TONE: Record<InvestmentKind, 'sage' | 'mustard' | 'dusty' | 'rust'> = {
   savings: 'sage',
@@ -74,246 +84,381 @@ export function VaultPage({
   const gainPositive = totals.gain >= 0
 
   return (
-    <section className="flex flex-col gap-8">
-      <PaperCard tilt={-0.5} tape="sage" tapePosition="top-left" tapeLabel="vault" className="p-5 sm:p-7">
-        <p className="font-hand text-xl text-dusty-text">Pressed into the vault</p>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
+    >
+      <StatusBar barStyle="auto" />
 
-        <p className="tabular mt-1 text-4xl font-black text-sage-text sm:text-5xl">
+      <PaperCard
+        tilt={-0.5}
+        tape="sage"
+        tapePosition="top-left"
+        tapeLabel="vault"
+        style={{ padding: spacing.lg }}
+      >
+        <Text style={{
+          fontFamily: fonts.systemHand,
+          fontSize: 16,
+          color: colors.dustyText,
+        }}>
+          Pressed into the vault
+        </Text>
+
+        <Text style={{
+          fontFamily: fonts.systemBody,
+          fontSize: 34,
+          fontWeight: '900',
+          color: colors.sageText,
+          marginTop: 4,
+        }}>
           {format(totals.current)}
-        </p>
+        </Text>
 
-        <p className="mt-1 text-sm text-ink-soft">
-          what it is worth now · {holdings.length}{' '}
-          {holdings.length === 1 ? 'holding' : 'holdings'}
-        </p>
+        <Text style={{
+          marginTop: 4,
+          fontSize: 13,
+          color: colors.inkSoft,
+        }}>
+          What it is worth now · {holdings.length} {holdings.length === 1 ? 'holding' : 'holdings'}
+        </Text>
 
-        <hr className="dotted-rule my-5" />
+        <View style={{
+          marginTop: spacing.lg,
+          borderTopWidth: 1,
+          borderColor: `${colors.ink}35`,
+          borderStyle: 'dashed',
+          paddingTop: spacing.lg,
+        }} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="font-hand text-lg text-dusty-text">Put in</p>
-            <p className="tabular text-2xl font-bold text-ink">{format(totals.cost)}</p>
-          </div>
-          <div>
-            <p className="font-hand text-lg text-dusty-text">
+        <View style={{ flexDirection: 'row', gap: spacing.md }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
+              Put in
+            </Text>
+            <Text style={{
+              fontFamily: fonts.systemBody,
+              fontSize: 20,
+              fontWeight: 'bold',
+              color: colors.ink,
+              marginTop: 4,
+            }}>
+              {format(totals.cost)}
+            </Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}>
               {gainPositive ? 'Grown by' : 'Shrunken by'}
-            </p>
-            <p
-              className={`tabular text-2xl font-bold ${
-                gainPositive ? 'text-sage-text' : 'text-rust-text'
-              }`}
-            >
+            </Text>
+            <Text style={{
+              fontFamily: fonts.systemBody,
+              fontSize: 20,
+              fontWeight: 'bold',
+              color: gainPositive ? colors.sageText : colors.rustText,
+              marginTop: 4,
+            }}>
               {format(Math.abs(totals.gain))}
-            </p>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
       </PaperCard>
 
       {loading ? (
-        <p className="py-6 text-center font-hand text-xl text-ink-soft/70">
-          opening the vault…
-        </p>
+        <View style={{ marginTop: spacing.lg, padding: spacing.xxl, alignItems: 'center' }}>
+          <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: `${colors.inkSoft}b3` }}>
+            Opening the vault…
+          </Text>
+        </View>
       ) : holdings.length === 0 ? (
-        <PaperCard tilt={0.4} className="p-2">
+        <PaperCard tilt={0.4} style={{ padding: spacing.md, marginTop: spacing.lg }}>
           <EmptyState
             message="The vault is empty."
             caption="Press a savings pot, a fund or a stock into the margin."
           />
         </PaperCard>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {holdings.map((holding) => {
-            const editing = editingId === holding._id
-            const isWithdrawing = withdrawing?._id === holding._id
+        <FlatList
+          data={holdings}
+          renderItem={({ item }) => {
+            const editing = editingId === item._id
+            const isWithdrawing = withdrawing?._id === item._id
 
             return (
-              <li key={holding._id}>
-                <PaperCard
-                  tilt={(holding._id.charCodeAt(0) % 3) - 1}
-                  tape={KIND_TONE[holding.kind]}
-                  tapePosition="top-right"
-                  tapeLabel={KIND_LABEL[holding.kind]}
-                  className="p-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Stamp tone={KIND_TONE[holding.kind]}>{holding.kind}</Stamp>
-                      <p className="mt-2 truncate font-display text-lg font-bold text-ink">
-                        {holding.name}
-                      </p>
-                      {holding.note ? (
-                        <p className="truncate text-sm text-ink-soft">{holding.note}</p>
-                      ) : null}
-                      <p className="text-xs text-ink-soft/70">
-                        opened {formatShortDate(holding.openedAt)}
-                      </p>
-                    </div>
+              <PaperCard
+                tilt={(item._id.charCodeAt(0) % 3) - 1}
+                tape={KIND_TONE[item.kind]}
+                tapePosition="top-right"
+                tapeLabel={KIND_LABEL[item.kind]}
+                style={{ padding: spacing.md, marginBottom: spacing.sm }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <View>
+                    <Stamp tone={KIND_TONE[item.kind]}>{item.kind}</Stamp>
+                    <Text style={{ marginTop: 4, fontSize: 16, fontWeight: 'bold', color: colors.ink, fontFamily: fonts.systemDisplay }}>
+                      {item.name}
+                    </Text>
+                    {item.note ? (
+                      <Text style={{ marginTop: 2, fontSize: 12, color: colors.inkSoft }}>
+                        {item.note}
+                      </Text>
+                    ) : null}
+                    <Text style={{ marginTop: 2, fontSize: 11, color: `${colors.inkSoft}b3` }}>
+                      Opened {formatShortDate(item.openedAt)}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={{
+                      fontFamily: fonts.systemBody,
+                      fontSize: 16,
+                      fontWeight: 'bold',
+                      color: colors.sageText,
+                    }}>
+                      {money(item.currentMinor, item.currency)}
+                    </Text>
+                    <Text style={{ marginTop: 2, fontSize: 11, color: colors.inkSoft }}>
+                      Put in {money(item.amountMinor, item.currency)}
+                    </Text>
+                  </View>
+                </View>
 
-                    <div className="shrink-0 text-right">
-                      <p className="tabular text-lg font-bold text-sage-text">
-                        {money(holding.currentMinor, holding.currency)}
-                      </p>
-                      <p className="text-xs text-ink-soft">
-                        put in {money(holding.amountMinor, holding.currency)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {editing ? (
-                      <InkButton onClick={onCancelEdit} disabled={saving} className="text-xs">
-                        Leave it
-                      </InkButton>
-                    ) : (
-                      <InkButton
-                        onClick={() => onEdit(holding)}
-                        disabled={saving}
-                        className="text-xs"
-                      >
-                        Correct
-                      </InkButton>
-                    )}
-                    <InkButton
-                      onClick={() => setPendingDelete(holding)}
-                      disabled={saving}
-                      className="text-xs"
-                    >
-                      Tear out
+                <View style={{ marginTop: 10, flexDirection: 'row', gap: 6 }}>
+                  {editing ? (
+                    <InkButton onPress={onCancelEdit} disabled={saving} style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}>
+                      Leave it
                     </InkButton>
+                  ) : (
                     <InkButton
-                      onClick={() => {
-                        setWithdrawing(holding)
-                        setAmount('')
-                        setDescription('')
-                        setDate(toDateInputValue(new Date()))
-                        setTime(toTimeInputValue(new Date()))
-                      }}
+                      onPress={() => onEdit(item)}
                       disabled={saving}
-                      className="text-xs"
+                      style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                     >
-                      Take money out
+                      Correct
                     </InkButton>
-                  </div>
+                  )}
+                  <InkButton
+                    onPress={() => setPendingDelete(item)}
+                    disabled={saving}
+                    style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  >
+                    Tear out
+                  </InkButton>
+                  <InkButton
+                    onPress={() => {
+                      setWithdrawing(item)
+                      setAmount('')
+                      setDescription('')
+                      setDate(toDateInputValue(new Date()))
+                      setTime(toTimeInputValue(new Date()))
+                    }}
+                    disabled={saving}
+                    style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  >
+                    Take money out
+                  </InkButton>
+                </View>
 
-                  {isWithdrawing ? (
-                    <form
-                      className="mt-4 border-t border-dashed border-ink/20 pt-4"
-                      onSubmit={async (event) => {
-                        event.preventDefault()
-                        if (!isValidAmount(amount)) return
+                {isWithdrawing ? (
+                  <View style={{ marginTop: 10, paddingTop: spacing.lg, borderTopWidth: 1, borderColor: `${colors.ink}25`, borderStyle: 'dashed' }}>
+                    <Text style={{
+                      fontFamily: fonts.systemHand,
+                      fontSize: 16,
+                      color: colors.dustyText,
+                      marginBottom: 4,
+                    }}>
+                      Take money out for an ordinary expense
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.inkSoft, marginBottom: 8 }}>
+                      Available: {money(item.currentMinor, item.currency)}. This will reduce the holding and add a Money out entry.
+                    </Text>
 
-                        const ok = await onWithdraw(holding, {
-                          amountMinor: toMinor(Number(amount)),
-                          category,
-                          description: description.trim() || undefined,
-                          date: new Date(`${date}T${time}`).toISOString(),
-                        })
-
-                        if (ok) setWithdrawing(null)
-                      }}
-                    >
-                      <p className="font-hand text-lg text-dusty-text">
-                        Take money out for an ordinary expense
-                      </p>
-                      <p className="mt-1 text-xs text-ink-soft">
-                        Available: {money(holding.currentMinor, holding.currency)}.
-                        This will reduce the holding and add a Money out entry.
-                      </p>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <input
-                          className="ink-input tabular"
-                          inputMode="decimal"
+                    <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+                          Amount
+                        </Text>
+                        <TextInput
+                          keyboardType="numeric"
                           placeholder="Amount"
                           value={amount}
-                          onChange={(event) => setAmount(event.target.value)}
+                          onChangeText={setAmount}
+                          style={{
+                            borderBottomWidth: 1.5,
+                            borderColor: `${colors.ink}75`,
+                            paddingVertical: 8,
+                            fontSize: 14,
+                            color: colors.ink,
+                            fontFamily: fonts.systemBody,
+                            minHeight: 44,
+                          }}
+                          placeholderTextColor={`${colors.inkSoft}88`}
                           aria-label="Withdrawal amount"
                         />
-                        <select
-                          className="ink-input ink-select"
-                          value={category}
-                          onChange={(event) => setCategory(event.target.value)}
-                          aria-label="Expense category"
-                        >
-                          {['Food', 'Rent', 'Utilities', 'Transport', 'Entertainment', 'Health', 'Shopping', 'Other'].map((item) => (
-                            <option key={item}>{item}</option>
-                          ))}
-                        </select>
-                        <input
-                          className="ink-input tabular"
-                          type="date"
-                          value={date}
-                          onChange={(event) => setDate(event.target.value)}
-                          aria-label="Expense date"
-                        />
-                        <input
-                          className="ink-input tabular"
-                          type="time"
-                          value={time}
-                          onChange={(event) => setTime(event.target.value)}
-                          aria-label="Expense time"
-                        />
-                      </div>
-                      <input
-                        className="ink-input mt-3"
+                      </View>
+                    </View>
+
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+                        Category
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {}}
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          minHeight: 44,
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                          {category}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+                        Date
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {}}
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          minHeight: 44,
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                          {date}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+                        Time
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => {}}
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          minHeight: 44,
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
+                          {time}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={{ marginTop: spacing.sm }}>
+                      <Text style={{ fontFamily: fonts.systemHand, fontSize: 14, color: colors.dustyText }}>
+                        What was it for? (optional)
+                      </Text>
+                      <TextInput
                         placeholder="What was it for? (optional)"
                         value={description}
-                        onChange={(event) => setDescription(event.target.value)}
+                        onChangeText={setDescription}
+                        style={{
+                          borderBottomWidth: 1.5,
+                          borderColor: `${colors.ink}75`,
+                          paddingVertical: 8,
+                          fontSize: 14,
+                          color: colors.ink,
+                          fontFamily: fonts.systemBody,
+                          minHeight: 44,
+                        }}
+                        placeholderTextColor={`${colors.inkSoft}88`}
                         aria-label="Withdrawal note"
                       />
-                      <div className="mt-3 flex gap-2">
-                        <InkButton variant="primary" type="submit" disabled={saving || !isValidAmount(amount)}>
-                          Confirm withdrawal
-                        </InkButton>
-                        <InkButton type="button" onClick={() => setWithdrawing(null)} disabled={saving}>
-                          Cancel
-                        </InkButton>
-                      </div>
-                    </form>
-                  ) : null}
+                    </View>
 
-                  {pendingDelete?._id === holding._id ? (
-                    <div
-                      role="alertdialog"
-                      aria-label="Confirm holding removal"
-                      className="mt-4 border border-dashed border-rust/60 bg-rust/5 p-3"
-                    >
-                      <p className="font-hand text-xl text-rust-text">
-                        Tear this holding out permanently?
-                      </p>
-                      <p className="mt-1 text-xs text-ink-soft">
-                        {holding.name} · {money(holding.currentMinor, holding.currency)}
-                        {' '}will be removed from the Vault. This cannot be undone.
-                        Any Ledger transactions already created from withdrawals will
-                        remain in the Ledger.
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <InkButton
-                          variant="primary"
-                          disabled={saving}
-                          onClick={() => {
-                            onDelete(holding)
-                            setPendingDelete(null)
-                          }}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          Yes, tear it out
-                        </InkButton>
-                        <InkButton
-                          disabled={saving}
-                          onClick={() => setPendingDelete(null)}
-                          className="px-3 py-1.5 text-xs"
-                        >
-                          Keep it
-                        </InkButton>
-                      </div>
-                    </div>
-                  ) : null}
-                </PaperCard>
-              </li>
+                    <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+                      <InkButton
+                        variant="primary"
+                        onPress={async () => {
+                          if (!isValidAmount(amount)) return
+                          const ok = await onWithdraw(item, {
+                            amountMinor: toMinor(Number(amount)),
+                            category,
+                            description: description.trim() || undefined,
+                            date: new Date(`${date}T${time}`).toISOString(),
+                          })
+                          if (ok) setWithdrawing(null)
+                        }}
+                        disabled={saving || !isValidAmount(amount)}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Confirm withdrawal
+                      </InkButton>
+                      <InkButton
+                        onPress={() => setWithdrawing(null)}
+                        disabled={saving}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Cancel
+                      </InkButton>
+                    </View>
+                  </View>
+                ) : null}
+
+                {pendingDelete?._id === item._id ? (
+                  <View style={{ marginTop: 8, padding: 8, backgroundColor: `${colors.rust}10`, borderWidth: 1.5, borderColor: colors.rust, borderStyle: 'dashed', borderRadius: 2 }}>
+                    <Text style={{ fontFamily: fonts.systemHand, fontSize: 18, color: colors.rustText, marginBottom: 4 }}>
+                      Tear this holding out permanently?
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.inkSoft, marginBottom: 8 }}>
+                      {item.name} · {money(item.currentMinor, item.currency)} will be removed from the Vault. This cannot be undone.
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <InkButton
+                        variant="primary"
+                        disabled={saving}
+                        onPress={() => {
+                          onDelete(item)
+                          setPendingDelete(null)
+                        }}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Yes, tear it out
+                      </InkButton>
+                      <InkButton
+                        disabled={saving}
+                        onPress={() => setPendingDelete(null)}
+                        style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                      >
+                        Keep it
+                      </InkButton>
+                    </View>
+                  </View>
+                ) : null}
+              </PaperCard>
             )
-          })}
-        </ul>
+          }}
+          keyExtractor={item => item._id}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: spacing.xxl }}
+        />
       )}
-    </section>
+    </ScrollView>
   )
 }
