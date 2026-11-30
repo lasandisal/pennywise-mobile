@@ -1,56 +1,142 @@
-# Welcome to your Expo app 👋
+# Pennywise Mobile 💸📖
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**A personal finance tracker with a scrapbook-inspired experience.**
 
-## Get started
+Pennywise Mobile is the mobile application of Pennywise, designed to make managing personal finances simple, organised, and enjoyable. Built with React Native and Expo, it brings the Pennywise experience to mobile devices with a warm, journal-inspired interface.
 
-1. Install dependencies
+> Your money, your story, your little financial journal. ✨
 
-   ```bash
-   npm install
-   ```
+## ✨ Features
 
-2. Start the app
+- **Authentication** – User registration, login, and session management.
+- **Responsive UI** – Layouts designed to adapt to different screen sizes.
+- **Personal Finance Management** – A mobile experience for tracking and organising finances.
+- **Cross-Platform Support** – Built with Expo for Android, iOS, and web development.
+- **Scrapbook-Inspired Design** – A warm visual experience featuring paper-like surfaces, earthy colours, and journal-inspired elements.
 
-   ```bash
-   npx expo start
-   ```
+*Features are being progressively adapted as the mobile application develops.*
 
-In the output, you'll find options to open the app in a
+## 🛠️ Tech Stack
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+| Category | Technologies |
+|---|---|
+| Framework | React Native, Expo |
+| Language | TypeScript |
+| Navigation | Expo Router |
+| Forms & Validation | React Hook Form, Zod |
+| Authentication | Context API |
+| Secure Storage | Expo SecureStore |
+| Styling | React Native StyleSheet |
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 📁 Project Structure
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+src/
+├── app/                # Screens and file-based routing
+│   ├── (auth)/         # Authentication screens
+│   └── (tabs)/         # Main application navigation
+├── api/                # API client and requests
+├── components/         # Reusable UI components
+├── context/            # Application context providers
+├── hooks/              # Custom React hooks
+├── theme/              # Colours, typography and spacing
+├── types/              # TypeScript definitions
+└── utils/              # Utility functions
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## 🚀 Getting Started
 
-### Other setup steps
+### Prerequisites
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- Node.js
+- npm
+- Expo Go (for physical device testing)
+- Android Studio (optional, for Android emulator testing)
 
-## Learn more
+### 1. Clone the repository
 
-To learn more about developing your project with Expo, look at the following resources:
+```bash
+git clone https://github.com/lasandisal/pennywise-mobile.git
+cd pennywise-mobile
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 2. Install dependencies
 
-## Join the community
+```bash
+npm install
+```
 
-Join our community of developers creating universal apps.
+### 3. Configure environment variables
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Create a `.env` file in the project root:
+
+```env
+EXPO_PUBLIC_API_URL=https://your-backend-url/api
+```
+
+Replace the URL with your backend API address.
+
+### 4. Start the development server
+
+```bash
+npx expo start
+```
+
+Choose your preferred platform:
+
+- Press `a` to open an Android emulator.
+- Press `w` to run the web version.
+- Scan the QR code using Expo Go to run on a physical device.
+
+To clear the development cache:
+
+```bash
+npx expo start -c
+```
+
+## 🎨 Design Philosophy
+
+Pennywise uses a scrapbook-inspired design language to make financial management feel more personal and approachable.
+
+The interface incorporates:
+
+- Warm parchment and cream backgrounds.
+- Earthy brown, dusty blue, sage, and rust accents.
+- Paper-inspired cards and subtle shadows.
+- Journal-inspired typography and visual details.
+- Responsive layouts for different screen dimensions.
+
+## 🔐 Storage & Authentication
+
+Pennywise uses platform-aware token storage:
+
+- **Android / iOS:** Expo SecureStore.
+- **Web development:** Browser localStorage.
+
+Browser localStorage is intended for development and testing; it does not provide the same protection as native secure storage.
+
+## 🧪 Development
+
+Run the following commands during development:
+
+```bash
+# Start Expo
+npx expo start
+
+# Start for web
+npx expo start --web
+
+# Run TypeScript checks
+npx tsc --noEmit
+
+# Run linting
+npx expo lint
+```
+
+## 🌱 Project Status
+
+Pennywise Mobile is actively under development. The application is being progressively adapted from the original web experience into a cross-platform mobile application, with a focus on native-friendly layouts, reusable components, and maintainable architecture.
+
+---
+
+**Pennywise Mobile** — Making every little expense part of a bigger story. 💗
