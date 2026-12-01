@@ -95,6 +95,21 @@ export const api = {
       method: 'POST',
       body: input,
     }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    }),
+  verifyEmail: (email: string, code: string) =>
+    request<{ message: string }>('/auth/verify-email', {
+      method: 'POST',
+      body: { email, code },
+    }),
+  resetPassword: (email: string, code: string, password: string) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: { email, code, password },
+    }),
 }
 
 export function setToken(token: string | null) {

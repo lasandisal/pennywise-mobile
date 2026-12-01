@@ -285,6 +285,7 @@ export default function LoginScreen() {
               </View>
 
               <Text
+                onPress={() => (router.push as any)('/forgot-password')}
                 style={{
                   marginTop: spacing.sm,
                   fontSize: 16,

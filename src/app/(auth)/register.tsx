@@ -63,7 +63,7 @@ export default function RegisterScreen() {
     const ok = await createAccount(data.name, data.email, data.password)
     setSigningInLocal(false)
     if (ok) {
-      void router.replace('/')
+      void (router.push as any)('/verify-email', { email: data.email })
     }
   }
 
