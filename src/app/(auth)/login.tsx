@@ -134,9 +134,27 @@ export default function LoginScreen() {
               }}
             >
               {error ? (
-                <StickyNote label="it did not work" tone="warn">
-                  {error}
-                </StickyNote>
+                <View style={{ gap: spacing.sm }}>
+                  <StickyNote label="it did not work" tone="warn">
+                    {error}
+                  </StickyNote>
+                  {(error?.toLowerCase().includes('verify') ||
+                    error?.toLowerCase().includes('email')) && (
+                    <Text
+                      onPress={() => (router.push as any)('/verify-email', { email: '' })}
+                      style={{
+                        fontFamily: fonts.systemHand,
+                        fontSize: 16,
+                        color: colors.rustText,
+                        textDecorationLine: 'underline',
+                        textDecorationStyle: 'dashed',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Verify your email →
+                    </Text>
+                  )}
+                </View>
               ) : null}
 
               <View style={{ gap: spacing.md }}>
