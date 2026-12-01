@@ -9,6 +9,7 @@
 import { useEffect } from 'react'
 import { Stack, useRouter, usePathname } from 'expo-router'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
+import { CurrencyProvider } from '@/context/CurrencyContext'
 
 /** Signed-out screens that must not be bounced back to login. */
 const AUTH_ROUTES = [
@@ -57,7 +58,9 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      <CurrencyProvider>
+        <RootNavigator />
+      </CurrencyProvider>
     </AuthProvider>
   )
 }
