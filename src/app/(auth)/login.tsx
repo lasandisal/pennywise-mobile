@@ -9,7 +9,6 @@ import {
   TextInput,
   Platform,
   useWindowDimensions,
-  TouchableOpacity,
 } from 'react-native'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -53,6 +52,8 @@ export default function LoginScreen() {
 
     if (ok) {
       void router.replace('/')
+    } else if (error?.toLowerCase().includes('verify') || error?.toLowerCase().includes('email')) {
+      void (router.push as any)('/verify-email', { email: data.email })
     }
   }
 
@@ -135,31 +136,9 @@ export default function LoginScreen() {
               }}
             >
               {error ? (
-                <View style={{ gap: spacing.sm }}>
-                  <StickyNote label="it did not work" tone="warn">
-                    {error}
-                  </StickyNote>
-                  <TouchableOpacity
-                    onPress={() => (router.push as any)('/verify-email')}
-                    style={{
-                      alignItems: 'center',
-                      marginTop: spacing.sm,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.systemHand,
-                        fontSize: 16,
-                        color: colors.rustText,
-                        textDecorationLine: 'underline',
-                        textDecorationStyle: 'dashed',
-                        textAlign: 'center',
-                      }}
-                    >
-                      Verify your email →
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                <StickyNote label="it did not work" tone="warn">
+                  {error}
+                </StickyNote>
               ) : null}
 
               <View style={{ gap: spacing.md }}>
