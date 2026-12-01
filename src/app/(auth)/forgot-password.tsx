@@ -54,7 +54,10 @@ export default function ForgotPasswordScreen() {
 
       // Go to reset password screen with the email pre-filled
       setTimeout(() => {
-        void (router.push as any)('/reset-password', { email: data.email })
+        void router.push({
+          pathname: '/reset-password',
+          params: { email: data.email },
+        })
       }, 1500)
     } catch (caught) {
       setNotice(

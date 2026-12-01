@@ -2,7 +2,7 @@
  * Verify email screen — enter the 6-digit code sent after registration.
  */
 
-import { useState, Fragment } from 'react'
+import { useEffect, useState, Fragment } from 'react'
 import {
   KeyboardAvoidingView,
   ScrollView,
@@ -15,7 +15,7 @@ import {
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
-import { useRouter } from 'expo-router'
+import { useRouter, useLocalSearchParams } from 'expo-router'
 
 import { api } from '@/api/client'
 import { PaperCard, InkButton, StickyNote } from '@/components'
@@ -28,12 +28,10 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
-interface VerifyEmailScreenProps {
-  email?: string
-}
-
-export default function VerifyEmailScreen({ email }: VerifyEmailScreenProps) {
+export default function VerifyEmailScreen() {
   const router = useRouter()
+  const params = useLocalSearchParams<{ email?: string | string[] }>()
+  const emailParam = Array.isArray(params.email) ? params.email[0] : params.email
 
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -41,15 +39,22 @@ export default function VerifyEmailScreen({ email }: VerifyEmailScreenProps) {
   const {
     control,
     handleSubmit,
+    getValues,
+    setValue,
     formState: { errors },
-    reset,
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      email: email ?? '',
+      email: emailParam ?? '',
       code: '',
     },
   })
+
+  useEffect(() => {
+    if (emailParam) {
+      setValue('email', emailParam)
+    }
+  }, [emailParam, setValue])
 
   const onSubmit = async (data: FormData) => {
     setSending(true)
@@ -59,9 +64,8 @@ export default function VerifyEmailScreen({ email }: VerifyEmailScreenProps) {
       const response = await api.verifyEmail(data.email, data.code)
       setNotice(response.message)
 
-      // Small delay so the user can read the success message, then go to login
       setTimeout(() => {
-        void (router.replace as any)('/login')
+        void router.replace('/login')
       }, 1500)
     } catch (caught) {
       setNotice(
@@ -77,7 +81,7 @@ export default function VerifyEmailScreen({ email }: VerifyEmailScreenProps) {
     setNotice(null)
 
     try {
-      await api.forgotPassword(email ?? '')
+      await api.resendVerification(getValues('email') || emailParam || '')
       setNotice('A new code has been sent to your email.')
     } catch (caught) {
       setNotice(
@@ -292,8 +296,9 @@ export default function VerifyEmailScreen({ email }: VerifyEmailScreenProps) {
                     Didn't receive a code?
                   </Text>
                   <Text
-                    onPress={resendCode}
-                    disabled={sending}
+                    onPress={() => {
+                      if (!sending) void resendCode()
+                    }}
                     style={{
                       fontFamily: fonts.systemHand,
                       fontSize: 16,

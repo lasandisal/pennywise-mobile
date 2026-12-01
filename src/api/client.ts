@@ -44,13 +44,20 @@ async function request<T = unknown>(
     body: body ? JSON.stringify(body) : undefined,
   })
 
-  if (!response.ok) {
-    const message = (await response.json().catch(() => ({})) as { message?: string })
-      .message || `Request failed (${response.status})`
-    throw new ApiError(message, response.status)
+  if (response.status === 204) {
+    return undefined as T
   }
 
-  return (await response.json()) as T
+  const payload = (await response.json().catch(() => ({}))) as {
+    message?: string
+    data?: T
+  }
+
+  if (!response.ok) {
+    throw new ApiError(payload.message || `Request failed (${response.status})`, response.status)
+  }
+
+  return payload as T
 }
 
 export const api = {
@@ -104,6 +111,11 @@ export const api = {
     request<{ message: string }>('/auth/verify-email', {
       method: 'POST',
       body: { email, code },
+    }),
+  resendVerification: (email: string) =>
+    request<{ message: string }>('/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
     }),
   resetPassword: (email: string, code: string, password: string) =>
     request<{ message: string }>('/auth/reset-password', {

@@ -48,12 +48,12 @@ export default function LoginScreen() {
   })
 
   const onSubmit = async (data: FormData) => {
-    const ok = await login(data.email, data.password)
+    const result = await login(data.email, data.password)
 
-    if (ok) {
+    if (result.ok) {
       void router.replace('/')
-    } else if (error?.toLowerCase().includes('verify') || error?.toLowerCase().includes('email')) {
-      void (router.push as any)('/verify-email', { email: data.email })
+    } else if (result.needsVerification) {
+      void router.push(`/verify-email?email=${encodeURIComponent(data.email)}`)
     }
   }
 

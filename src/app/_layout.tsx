@@ -10,14 +10,23 @@ import { useEffect } from 'react'
 import { Stack, useRouter, usePathname } from 'expo-router'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 
-const AUTH_ROUTES = ['/login', '/register']
+/** Signed-out screens that must not be bounced back to login. */
+const AUTH_ROUTES = [
+  '/login',
+  '/register',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+]
 
 function RootNavigator() {
   const { user, initialising } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
 
-  const isAuthRoute = AUTH_ROUTES.includes(pathname)
+  const isAuthRoute = AUTH_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  )
 
   useEffect(() => {
     if (initialising) return

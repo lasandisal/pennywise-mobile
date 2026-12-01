@@ -20,16 +20,48 @@ import {
 import { api, setToken, getToken, clearTokens } from '../api/client'
 import type { AuthUser } from '../types'
 
+export type LoginResult =
+  | { ok: true }
+  | { ok: false; message: string; needsVerification: boolean }
+
 interface AuthContextValue {
   user: AuthUser | null
   /** True while the stored token is being validated on first paint. */
   initialising: boolean
   signingIn: boolean
   error: string | null
-  login: (email: string, password: string) => Promise<boolean>
+  login: (email: string, password: string) => Promise<LoginResult>
   register: (name: string, email: string, password: string) => Promise<boolean>
   logout: () => void
   clearError: () => void
+}
+
+export function isEmailVerificationRequired(message: string | null | undefined): boolean {
+  if (!message) return false
+  return /verify.*email|email.*verif/i.test(message)
+}
+
+function unwrapData<T>(response: unknown): T {
+  if (response && typeof response === 'object' && 'data' in response) {
+    const nested = (response as { data?: T }).data
+    if (nested !== undefined) return nested
+  }
+  return response as T
+}
+
+function toAuthUser(user: {
+  id?: string
+  _id?: string
+  name: string
+  email: string
+  role: string
+}): AuthUser {
+  return {
+    id: user.id ?? user._id ?? '',
+    name: user.name,
+    email: user.email,
+    role: user.role as AuthUser['role'],
+  }
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -52,15 +84,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
 
-        const response = await api.me()
+        const me = unwrapData<{
+          id?: string
+          _id?: string
+          name: string
+          email: string
+          role: string
+          user?: { id?: string; _id?: string; name: string; email: string; role: string }
+        }>(await api.me())
+        const profile = me.user ?? me
 
-        if (!cancelled && response?.user) {
-          setUser({
-            id: response.user._id,
-            name: response.user.name,
-            email: response.user.email,
-            role: response.user.role as AuthUser['role'],
-          })
+        if (!cancelled && (profile.id || profile._id)) {
+          setUser(toAuthUser(profile))
         } else {
           if (!cancelled) clearTokens()
         }
@@ -80,29 +115,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
     setSigningIn(true)
     setError(null)
 
     try {
-      const response = await api.login(email, password)
+      const payload = unwrapData<{ token?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
+        await api.login(email, password),
+      )
 
-      if (response.token) {
-        await setToken(response.token)
-        setUser({
-          id: response.user._id,
-          name: response.user.name,
-          email: response.user.email,
-          role: response.user.role as AuthUser['role'],
-        })
+      if (payload.token) {
+        await setToken(payload.token)
+        setUser(toAuthUser(payload.user))
       }
 
-      return true
+      return { ok: true }
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : 'Could not sign you in.',
-      )
-      return false
+      const message =
+        caught instanceof Error ? caught.message : 'Could not sign you in.'
+      setError(message)
+      return {
+        ok: false,
+        message,
+        needsVerification: isEmailVerificationRequired(message),
+      }
     } finally {
       setSigningIn(false)
     }
@@ -114,16 +150,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null)
 
       try {
-        const response = await api.register(name, email, password)
+        const payload = unwrapData<{ token?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
+          await api.register(name, email, password),
+        )
 
-        if (response.token) {
-          await setToken(response.token)
-          setUser({
-            id: response.user._id,
-            name: response.user.name,
-            email: response.user.email,
-            role: response.user.role as AuthUser['role'],
-          })
+        if (payload.token) {
+          await setToken(payload.token)
+          setUser(toAuthUser(payload.user))
         }
 
         return true
