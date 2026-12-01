@@ -61,11 +61,28 @@ export default function DashboardScreen() {
     enabled: !!user,
   })
 
+  // All-time balance — what you actually have right now, across every month.
+  const {
+    data: allTimeData,
+    isLoading: allTimeLoading,
+    error: allTimeError,
+  } = useQuery({
+    queryKey: ['transactions', 'all-time'],
+    queryFn: () => api.transactions({ limit: 1000 }),
+    enabled: !!user,
+  })
+
   const entries = useMemo(() => data?.items ?? [], [data])
+  const allTimeEntries = useMemo(() => allTimeData?.items ?? [], [allTimeData])
 
   const summary = useMemo(
     () => summariseConverted(entries, convert),
     [entries, convert],
+  )
+
+  const allTimeSummary = useMemo(
+    () => summariseConverted(allTimeEntries, convert),
+    [allTimeEntries, convert],
   )
 
   const recent = useMemo(
@@ -169,6 +186,15 @@ export default function DashboardScreen() {
             icon="−"
             direction="Expenses pinned this month"
             tilt={-0.8}
+          />
+          <FigureCard
+            label="Total balance"
+            value={format(allTimeSummary.balanceMinor)}
+            tone={allTimeSummary.balanceMinor < 0 ? 'rust' : 'sage'}
+            tape="dusty"
+            icon="◆"
+            direction="Every month, all-time"
+            tilt={0.3}
           />
         </View>
 

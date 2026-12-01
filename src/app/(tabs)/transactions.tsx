@@ -253,6 +253,16 @@ export default function TransactionsScreen() {
         >
           The ledger
         </Text>
+        <Text
+          style={{
+            fontFamily: fonts.systemHand,
+            fontSize: 14,
+            color: colors.inkSoft,
+            marginTop: 2,
+          }}
+        >
+          Every entry · filter · edit · delete
+        </Text>
         <InkButton variant="primary" onPress={() => router.push('/new')}>
           + Pin entry
         </InkButton>
