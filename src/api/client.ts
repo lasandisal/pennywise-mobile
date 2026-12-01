@@ -11,8 +11,10 @@ import { SecureStore } from '../utils/secureStore'
 import type {
   ActivityEvent,
   CreateTransactionInput,
+  Investment,
   Pagination,
   ReceiptDraft,
+  Sticker,
   Transaction,
   UpdateTransactionInput,
 } from '../types'
@@ -104,6 +106,11 @@ export const api = {
     if (params?.limit) search.set('limit', String(params.limit))
     const suffix = search.toString() ? `?${search}` : ''
     return request<{ items: ActivityEvent[]; pagination: Pagination }>(`/activity${suffix}`)
+  },
+  investments: () => request<{ items: Investment[] }>('/investments'),
+  stickers: (timeZone?: string) => {
+    const suffix = timeZone ? `?timeZone=${encodeURIComponent(timeZone)}` : ''
+    return request<{ items: Sticker[] }>(`/stickers${suffix}`)
   },
   receiptStatus: () => request<{ data: { configured: boolean; mocked: boolean } }>('/receipts/status'),
   parseReceipt: (dataUrl: string, hint?: string) =>

@@ -1,12 +1,12 @@
 /**
- * New entry — "pin a new entry".
+ * New / Edit entry — "pin a new entry" or "correct an entry".
  *
  * react-hook-form + Zod validation mirrors the backend's Zod rules. Uses
  * Controller for React Native TextInputs and TanStack Query useMutation with
  * the authenticated API client.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -21,16 +21,17 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
+import { useMonth } from '@/context/MonthContext'
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   type TransactionType,
 } from '@/types'
-import { isValidAmount, toMinor, type CurrencyCode } from '@/utils/money'
+import { isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
 import { toDateInputValue, toTimeInputValue } from '@/utils/formatDate'
 import { InkButton, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
@@ -50,17 +51,53 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>
 
+function pickParam(val: string | string[] | undefined): string | undefined {
+  return Array.isArray(val) ? val[0] : val
+}
+
 export default function NewEntryScreen() {
   const router = useRouter()
+  const navigation = useNavigation()
   const queryClient = useQueryClient()
   const { options, display } = useCurrency()
+  const { cursor, isCurrentMonth } = useMonth()
 
-  const [type, setType] = useState<TransactionType>('expense')
-  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(display)
-  const [selectedCategory, setSelectedCategory] = useState<string>(EXPENSE_CATEGORIES[0])
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const params = useLocalSearchParams<{
+    id?: string | string[]
+    type?: string | string[]
+    amount?: string | string[]
+    currency?: string | string[]
+    category?: string | string[]
+    description?: string | string[]
+    date?: string | string[]
+    time?: string | string[]
+  }>()
+
+  const editId = pickParam(params.id)
+  const initialType: TransactionType =
+    pickParam(params.type) === 'income' ? 'income' : 'expense'
+  const initialCurrency = toCurrencyCode(pickParam(params.currency) ?? display)
+  const initialCategory =
+    pickParam(params.category) ??
+    (initialType === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0])
 
   const now = new Date()
+  const defaultDate =
+    pickParam(params.date) ??
+    (isCurrentMonth
+      ? toDateInputValue(now)
+      : `${cursor.year}-${String(cursor.month).padStart(2, '0')}-01`)
+
+  const [type, setType] = useState<TransactionType>(initialType)
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(initialCurrency)
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  useEffect(() => {
+    navigation.setOptions({
+      title: editId ? 'Correct entry' : 'Pin a new entry',
+    })
+  }, [editId, navigation])
 
   const {
     control,
@@ -70,26 +107,30 @@ export default function NewEntryScreen() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      type: 'expense',
-      amount: '',
-      currency: display,
-      category: EXPENSE_CATEGORIES[0],
-      description: '',
-      date: toDateInputValue(now),
-      time: toTimeInputValue(now),
+      type: initialType,
+      amount: pickParam(params.amount) ?? '',
+      currency: initialCurrency,
+      category: initialCategory,
+      description: pickParam(params.description) ?? '',
+      date: defaultDate,
+      time: pickParam(params.time) ?? toTimeInputValue(now),
     },
   })
 
-  const createMutation = useMutation({
-    mutationFn: (data: FormData) =>
-      api.createTransaction({
+  const saveMutation = useMutation({
+    mutationFn: (data: FormData) => {
+      const payload = {
         type: data.type,
         amountMinor: toMinor(Number(data.amount)),
         currency: data.currency,
         category: data.category,
         description: data.description?.trim() || undefined,
         date: new Date(`${data.date}T${data.time}`).toISOString(),
-      }),
+      }
+      return editId
+        ? api.updateTransaction(editId, payload)
+        : api.createTransaction(payload)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
       void queryClient.invalidateQueries({ queryKey: ['activity'] })
@@ -106,7 +147,7 @@ export default function NewEntryScreen() {
 
   const onSubmit = (data: FormData) => {
     setSubmitError(null)
-    createMutation.mutate(data)
+    saveMutation.mutate(data)
   }
 
   const switchType = (next: TransactionType) => {
@@ -471,14 +512,18 @@ export default function NewEntryScreen() {
             <InkButton
               variant="primary"
               onPress={() => void handleSubmit(onSubmit)()}
-              disabled={createMutation.isPending}
+              disabled={saveMutation.isPending}
               style={{ flex: 1 }}
             >
-              {createMutation.isPending ? 'Pinning…' : 'Add to the ledger'}
+              {saveMutation.isPending
+                ? 'Saving…'
+                : editId
+                  ? 'Save correction'
+                  : 'Add to the ledger'}
             </InkButton>
             <InkButton
               onPress={() => router.back()}
-              disabled={createMutation.isPending}
+              disabled={saveMutation.isPending}
             >
               Cancel
             </InkButton>

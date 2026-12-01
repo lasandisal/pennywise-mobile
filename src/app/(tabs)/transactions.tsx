@@ -1,5 +1,5 @@
 /**
- * Ledger — every entry, with search, type/category filters, and deletion.
+ * Ledger — every entry for the selected month (or all time), with filters, edit, and removal.
  * Mirrors the web app's TransactionList using FlatList and TanStack Query.
  */
 
@@ -20,9 +20,26 @@ import { useRouter } from 'expo-router'
 import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
-import { EmptyState, InkButton, PaperCard, Stamp, StickyNote } from '@/components'
+import { useMonth } from '@/context/MonthContext'
+import {
+  EmptyState,
+  InkButton,
+  MonthStepper,
+  PaperCard,
+  Stamp,
+  StickyNote,
+} from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
-import { formatDateTime } from '@/utils/formatDate'
+import {
+  formatDateTime,
+  formatMonthTitle,
+  monthBounds,
+  toDateInputValue,
+  toIsoDayEnd,
+  toIsoDayStart,
+  toTimeInputValue,
+} from '@/utils/formatDate'
+import { fromMinor } from '@/utils/money'
 import { distinctCategories } from '@/utils/stats'
 import type { Transaction } from '@/types'
 
@@ -32,13 +49,23 @@ export default function TransactionsScreen() {
   const router = useRouter()
   const { user } = useAuth()
   const { money } = useCurrency()
+  const { cursor } = useMonth()
   const queryClient = useQueryClient()
 
+  const [allTime, setAllTime] = useState(false)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [searchText, setSearchText] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const { from, to } = useMemo(() => {
+    const bounds = monthBounds(cursor.year, cursor.month)
+    return {
+      from: toIsoDayStart(bounds.from),
+      to: toIsoDayEnd(bounds.to),
+    }
+  }, [cursor.year, cursor.month])
 
   const {
     data,
@@ -47,8 +74,13 @@ export default function TransactionsScreen() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['transactions', 'all'],
-    queryFn: () => api.transactions({ limit: 100 }),
+    queryKey: allTime
+      ? ['transactions', 'all']
+      : ['transactions', 'month', cursor.year, cursor.month],
+    queryFn: () =>
+      allTime
+        ? api.transactions({ limit: 100 })
+        : api.transactions({ from, to, limit: 100 }),
     enabled: !!user,
   })
 
@@ -90,6 +122,26 @@ export default function TransactionsScreen() {
             new Date(b.date).getTime() - new Date(a.date).getTime(),
         ),
     [entries, typeFilter, categoryFilter, searchText],
+  )
+
+  const openEdit = useCallback(
+    (entry: Transaction) => {
+      const parsedDate = new Date(entry.date)
+      router.push({
+        pathname: '/new',
+        params: {
+          id: entry._id,
+          type: entry.type,
+          amount: String(fromMinor(entry.amountMinor)),
+          currency: entry.currency,
+          category: entry.category,
+          description: entry.description ?? '',
+          date: toDateInputValue(parsedDate),
+          time: toTimeInputValue(parsedDate),
+        },
+      })
+    },
+    [router],
   )
 
   const renderItem = useCallback(
@@ -165,12 +217,19 @@ export default function TransactionsScreen() {
             style={{
               marginTop: 10,
               flexDirection: 'row',
-              justifyContent: 'flex-end',
+              gap: 8,
               borderTopWidth: 1,
               borderColor: `${colors.ink}15`,
               paddingTop: 8,
             }}
           >
+            <InkButton
+              onPress={() => openEdit(item)}
+              disabled={!!pendingDelete}
+              style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+            >
+              Correct it
+            </InkButton>
             <InkButton
               variant="primary"
               onPress={() => {
@@ -178,7 +237,7 @@ export default function TransactionsScreen() {
                 setPendingDelete(item)
               }}
               disabled={!!pendingDelete}
-              style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+              style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
             >
               Tear it out
             </InkButton>
@@ -231,8 +290,10 @@ export default function TransactionsScreen() {
         </PaperCard>
       )
     },
-    [deleteMutation, money, pendingDelete],
+    [deleteMutation, money, openEdit, pendingDelete],
   )
+
+  const monthTitle = formatMonthTitle(cursor.year, cursor.month)
 
   const headerComponent = (
     <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
@@ -251,21 +312,62 @@ export default function TransactionsScreen() {
             color: colors.ink,
           }}
         >
-          The ledger
-        </Text>
-        <Text
-          style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 14,
-            color: colors.inkSoft,
-            marginTop: 2,
-          }}
-        >
-          Every entry · filter · edit · delete
+          The Ledger
         </Text>
         <InkButton variant="primary" onPress={() => router.push('/new')}>
           + Pin entry
         </InkButton>
+      </View>
+
+      {!allTime ? (
+        <MonthStepper subtitle={`entries in ${monthTitle}`} />
+      ) : null}
+
+      <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+        <Pressable
+          onPress={() => setAllTime(false)}
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: !allTime ? colors.rust : `${colors.ink}30`,
+            backgroundColor: !allTime ? `${colors.rust}1a` : colors.cream,
+            borderRadius: 2,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 15,
+              color: !allTime ? colors.rustText : colors.inkSoft,
+            }}
+          >
+            Selected month
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setAllTime(true)}
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: allTime ? colors.rust : `${colors.ink}30`,
+            backgroundColor: allTime ? `${colors.rust}1a` : colors.cream,
+            borderRadius: 2,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 15,
+              color: allTime ? colors.rustText : colors.inkSoft,
+            }}
+          >
+            All months
+          </Text>
+        </Pressable>
       </View>
 
       {error ? (
@@ -411,12 +513,14 @@ export default function TransactionsScreen() {
               <EmptyState
                 message={
                   entries.length === 0
-                    ? 'Nothing pinned yet.'
+                    ? allTime
+                      ? 'Nothing pinned yet.'
+                      : `Nothing pinned in ${monthTitle}.`
                     : 'No entries match those filters.'
                 }
                 caption={
                   entries.length === 0
-                    ? 'Tap "+ Pin entry" to add your first entry.'
+                    ? 'Flip to another month above or tap "+ Pin entry".'
                     : undefined
                 }
               />

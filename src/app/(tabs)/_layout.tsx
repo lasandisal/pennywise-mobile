@@ -1,8 +1,8 @@
 /**
  * Bottom tab navigator — the main app's shell.
  *
- * Four tabs: Dashboard (home), Ledger (transactions), Activity, Settings.
- * Auth gating is handled at the root layout via Stack.Protected.
+ * Five tabs: Today (Dashboard), Ledger (Transactions), Charts (Scrapbook),
+ * Activity, and Settings. Auth gating is handled at root via Stack.Protected.
  */
 
 import { Tabs } from 'expo-router'
@@ -30,6 +30,16 @@ function LedgerIcon({ color }: { color: ColorValue }) {
       <View style={[iconStyles.line, { backgroundColor: color, width: 20 }]} />
       <View style={[iconStyles.line, { backgroundColor: color, width: 20 }]} />
       <View style={[iconStyles.line, { backgroundColor: color, width: 14 }]} />
+    </View>
+  )
+}
+
+function ChartsIcon({ color }: { color: ColorValue }) {
+  return (
+    <View style={iconStyles.bars}>
+      <View style={[iconStyles.bar, { backgroundColor: color, height: 9 }]} />
+      <View style={[iconStyles.bar, { backgroundColor: color, height: 17 }]} />
+      <View style={[iconStyles.bar, { backgroundColor: color, height: 13 }]} />
     </View>
   )
 }
@@ -89,6 +99,19 @@ const iconStyles = StyleSheet.create({
   },
   line: {
     height: 2.5,
+    borderRadius: 1.5,
+  },
+  bars: {
+    width: 22,
+    height: 22,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 3,
+    paddingBottom: 2,
+  },
+  bar: {
+    width: 4.5,
     borderRadius: 1.5,
   },
   clock: {
@@ -156,7 +179,7 @@ export default function TabsLayout() {
         },
         tabBarLabelStyle: {
           fontFamily: fonts.systemHand,
-          fontSize: 13,
+          fontSize: 12,
         },
         tabBarItemStyle: {
           flex: 1,
@@ -170,8 +193,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Dashboard',
-          tabBarLabel: 'Dashboard',
+          title: 'Today',
+          tabBarLabel: 'Today',
           tabBarIcon: ({ color, focused }) => (
             <DashboardIcon color={color} focused={focused} />
           ),
@@ -183,6 +206,14 @@ export default function TabsLayout() {
           title: 'Ledger',
           tabBarLabel: 'Ledger',
           tabBarIcon: ({ color }) => <LedgerIcon color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="charts"
+        options={{
+          title: 'Charts',
+          tabBarLabel: 'Charts',
+          tabBarIcon: ({ color }) => <ChartsIcon color={color} />,
         }}
       />
       <Tabs.Screen

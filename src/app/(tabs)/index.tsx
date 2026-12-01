@@ -1,8 +1,8 @@
 /**
- * Dashboard — "the month at a glance".
+ * Today's Page — "the month at a glance".
  *
- * Shows the month's balance, income, expenses, and recent entries fetched via
- * TanStack Query. Safe-area aware and responsive across phone and tablet widths.
+ * Uses the shared MonthContext so flipping to any month updates the balance,
+ * income/expense cards, vault total, and recent entries together.
  */
 
 import { useMemo } from 'react'
@@ -21,7 +21,8 @@ import { useRouter } from 'expo-router'
 import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
-import { EmptyState, PaperCard, Stamp, StickyNote } from '@/components'
+import { useMonth } from '@/context/MonthContext'
+import { EmptyState, MonthStepper, PaperCard, Stamp, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import {
   formatMonthTitle,
@@ -36,18 +37,15 @@ export default function DashboardScreen() {
   const router = useRouter()
   const { user } = useAuth()
   const { convert, money, format } = useCurrency()
-
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth() + 1
+  const { cursor } = useMonth()
 
   const { from, to } = useMemo(() => {
-    const bounds = monthBounds(year, month)
+    const bounds = monthBounds(cursor.year, cursor.month)
     return {
       from: toIsoDayStart(bounds.from),
       to: toIsoDayEnd(bounds.to),
     }
-  }, [year, month])
+  }, [cursor.year, cursor.month])
 
   const {
     data,
@@ -56,33 +54,32 @@ export default function DashboardScreen() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['transactions', 'month', year, month],
+    queryKey: ['transactions', 'month', cursor.year, cursor.month],
     queryFn: () => api.transactions({ from, to, limit: 100 }),
     enabled: !!user,
   })
 
-  // All-time balance — what you actually have right now, across every month.
-  const {
-    data: allTimeData,
-    isLoading: allTimeLoading,
-    error: allTimeError,
-  } = useQuery({
-    queryKey: ['transactions', 'all-time'],
-    queryFn: () => api.transactions({ limit: 1000 }),
+  const { data: vaultData } = useQuery({
+    queryKey: ['investments'],
+    queryFn: () => api.investments(),
     enabled: !!user,
   })
 
   const entries = useMemo(() => data?.items ?? [], [data])
-  const allTimeEntries = useMemo(() => allTimeData?.items ?? [], [allTimeData])
+  const holdings = useMemo(() => vaultData?.items ?? [], [vaultData])
 
   const summary = useMemo(
     () => summariseConverted(entries, convert),
     [entries, convert],
   )
 
-  const allTimeSummary = useMemo(
-    () => summariseConverted(allTimeEntries, convert),
-    [allTimeEntries, convert],
+  const vaultCurrent = useMemo(
+    () =>
+      holdings.reduce(
+        (total, holding) => total + convert(holding.currentMinor, holding.currency),
+        0,
+      ),
+    [holdings, convert],
   )
 
   const recent = useMemo(
@@ -94,6 +91,7 @@ export default function DashboardScreen() {
   )
 
   const isNegative = summary.balanceMinor < 0
+  const monthTitle = formatMonthTitle(cursor.year, cursor.month)
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
@@ -114,6 +112,20 @@ export default function DashboardScreen() {
           />
         }
       >
+        <View style={{ gap: spacing.xs }}>
+          <Text
+            style={{
+              fontFamily: fonts.systemDisplay,
+              fontSize: 24,
+              fontWeight: 'bold',
+              color: colors.ink,
+            }}
+          >
+            Today&apos;s Page
+          </Text>
+          <MonthStepper subtitle="every coin recorded, month by month" />
+        </View>
+
         <PaperCard
           tilt={-0.6}
           tape="mustard"
@@ -155,7 +167,7 @@ export default function DashboardScreen() {
               : '+ left over this month'}
             {' · '}
             {summary.entryCount} {summary.entryCount === 1 ? 'entry' : 'entries'} in{' '}
-            {formatMonthTitle(year, month)}
+            {monthTitle}
           </Text>
         </PaperCard>
 
@@ -188,13 +200,13 @@ export default function DashboardScreen() {
             tilt={-0.8}
           />
           <FigureCard
-            label="Total balance"
-            value={format(allTimeSummary.balanceMinor)}
-            tone={allTimeSummary.balanceMinor < 0 ? 'rust' : 'sage'}
+            label="The vault"
+            value={format(vaultCurrent)}
+            tone="sage"
             tape="dusty"
-            icon="◆"
-            direction="Every month, all-time"
-            tilt={0.3}
+            icon="✦"
+            direction="Pressed into holdings"
+            tilt={0.4}
           />
         </View>
 
@@ -223,8 +235,8 @@ export default function DashboardScreen() {
           ) : recent.length === 0 ? (
             <PaperCard style={{ padding: spacing.md }}>
               <EmptyState
-                message="Nothing pinned yet. Your first page is waiting."
-                caption="Tap + to add an entry and it will appear here."
+                message={`Nothing pinned in ${monthTitle}.`}
+                caption="Flip to another month above, or tap + to add an entry."
               />
             </PaperCard>
           ) : (
