@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router'
 
 import { useCurrency } from '@/context/CurrencyContext'
-import { PaperCard, InkButton, Stamp, EmptyState, WashiTape } from '@/components'
+import { PaperCard, InkButton, Stamp, EmptyState } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import type { Transaction } from '@/types'
 

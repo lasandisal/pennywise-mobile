@@ -309,7 +309,7 @@ export default function VerifyEmailScreen() {
                     fontSize: 13,
                     color: colors.inkSoft,
                   }}>
-                    Didn't receive a code?
+                    {`Didn't receive a code?`}
                   </Text>
                   <Text
                     onPress={() => {

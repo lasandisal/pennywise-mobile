@@ -2,8 +2,8 @@
  * A strip of washi tape holding a card down. Purely decorative.
  */
 
-import { StyleSheet, View } from 'react-native'
-import { colors } from '../theme/native'
+import { StyleSheet, View, Text } from 'react-native'
+import { colors, fonts } from '../theme/native'
 
 type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
 
@@ -53,6 +53,22 @@ export function WashiTape({
 }: WashiTapeProps) {
   const placement = PLACEMENT[position]
 
+  const tapeChild =
+    typeof children === 'string' ? (
+      <Text
+        style={{
+          fontSize: 10,
+          color: colors.inkSoft,
+          fontFamily: fonts.systemHand,
+          textAlign: 'center',
+        }}
+      >
+        {children}
+      </Text>
+    ) : (
+      children
+    )
+
   return (
     <View
       style={[
@@ -60,7 +76,7 @@ export function WashiTape({
         { backgroundColor: TAPE_BG[colour], transform: [{ rotate: `${rotate}deg` }], ...placement },
       ]}
     >
-      {children}
+      {tapeChild}
     </View>
   )
 }
