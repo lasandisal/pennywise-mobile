@@ -10,19 +10,6 @@ import { Tabs } from 'expo-router'
 import { Text } from 'react-native'
 import { colors, fonts } from '@/theme/native'
 
-const tabBarLabel = (label: string, focused: boolean) => (
-  <Text
-    style={{
-      color: focused ? colors.rust : colors.inkSoft,
-      fontSize: 13,
-      fontFamily: fonts.systemHand,
-      textAlign: 'center',
-    }}
-  >
-    {label}
-  </Text>
-)
-
 export default function TabsLayout() {
   return (
     <Tabs
@@ -34,6 +21,7 @@ export default function TabsLayout() {
           borderTopWidth: 1,
           borderTopColor: colors.border,
           height: 60,
+          paddingBottom: 8,
         },
         tabBarItemStyle: {
           flex: 1,
@@ -48,32 +36,28 @@ export default function TabsLayout() {
         name="(tabs)/index"
         options={{
           title: 'Dashboard',
-          tabBarLabel: ({ focused }: { focused: boolean }) =>
-            tabBarLabel('Dashboard', focused),
+          tabBarLabel: 'Dashboard',
         }}
       />
       <Tabs.Screen
         name="(tabs)/transactions"
         options={{
           title: 'Ledger',
-          tabBarLabel: ({ focused }: { focused: boolean }) =>
-            tabBarLabel('Ledger', focused),
+          tabBarLabel: 'Ledger',
         }}
       />
       <Tabs.Screen
         name="(tabs)/activity"
         options={{
           title: 'Activity',
-          tabBarLabel: ({ focused }: { focused: boolean }) =>
-            tabBarLabel('Activity', focused),
+          tabBarLabel: 'Activity',
         }}
       />
       <Tabs.Screen
         name="(tabs)/settings"
         options={{
           title: 'Settings',
-          tabBarLabel: ({ focused }: { focused: boolean }) =>
-            tabBarLabel('Settings', focused),
+          tabBarLabel: 'Settings',
         }}
       />
     </Tabs>

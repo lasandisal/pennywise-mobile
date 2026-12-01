@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 
 import { useCurrency } from '@/context/CurrencyContext'
@@ -86,7 +87,8 @@ export default function DashboardScreen() {
       style={{ flex: 1, backgroundColor: colors.parchment }}
       contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
     >
-      <StatusBar barStyle="auto" />
+      <SafeAreaView>
+        <StatusBar barStyle="auto" />
 
       {/* Header */}
       <View style={{ marginBottom: spacing.sm }}>
@@ -208,6 +210,7 @@ export default function DashboardScreen() {
           +
         </Text>
       </TouchableOpacity>
+      </SafeAreaView>
     </ScrollView>
   )
 }
