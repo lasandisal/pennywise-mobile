@@ -1,7 +1,7 @@
 /**
  * Dashboard — "the month at a glance".
- * Entry point after login. Shows balance, income/expense, recent entries, and a
- * floating "+" button to add a new entry.
+ * Entry point after login. Shows balance, figure cards, recent entries,
+ * and a floating "+" button to add a new entry.
  */
 
 import { useMemo } from 'react'
@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router'
 
 import { useCurrency } from '@/context/CurrencyContext'
-import { PaperCard, InkButton, Stamp, EmptyState } from '@/components'
+import { PaperCard, InkButton, Stamp, EmptyState, WashiTape } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import type { Transaction } from '@/types'
 
@@ -88,17 +88,18 @@ export default function DashboardScreen() {
     >
       <StatusBar barStyle="auto" />
 
-      <View style={{ gap: spacing.sm }}>
+      {/* Header */}
+      <View style={{ marginBottom: spacing.sm }}>
         <Text style={{
           fontFamily: fonts.systemHand,
-          fontSize: 18,
+          fontSize: 16,
           color: colors.dustyText,
         }}>
           The month at a glance
         </Text>
         <Text style={{
-          fontFamily: fonts.systemBody,
-          fontSize: 34,
+          fontFamily: fonts.systemDisplay,
+          fontSize: 40,
           fontWeight: '900',
           color: isNegative ? colors.rustText : colors.sageText,
         }}>
@@ -115,12 +116,14 @@ export default function DashboardScreen() {
         </Text>
       </View>
 
+      {/* Figure cards — 4 across like the web */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
         <FigureCard
           label="Left over"
           value={format(balanceMinor)}
           tone={isNegative ? 'rust' : 'sage'}
           tape="sage"
+          tapeLabel="left over"
           icon={isNegative ? '↓' : '↑'}
           direction={isNegative ? 'Spent more than came in' : 'Kept back this month'}
           tilt={-0.5}
@@ -130,6 +133,7 @@ export default function DashboardScreen() {
           value={format(incomeMinor)}
           tone="sage"
           tape="mustard"
+          tapeLabel="money in"
           icon="↑"
           direction="Income pinned this month"
           tilt={0.7}
@@ -139,12 +143,24 @@ export default function DashboardScreen() {
           value={format(expenseMinor)}
           tone="rust"
           tape="rust"
+          tapeLabel="money out"
           icon="↓"
           direction="Expenses pinned this month"
           tilt={-0.8}
         />
+        <FigureCard
+          label="The vault"
+          value={format(0)}
+          tone="sage"
+          tape="dusty"
+          tapeLabel="the vault"
+          icon="❧"
+          direction="Pressed into holdings"
+          tilt={0.4}
+        />
       </View>
 
+      {/* Recently pinned */}
       <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{
@@ -201,12 +217,13 @@ type FigureCardProps = {
   value: string
   tone: 'rust' | 'sage' | 'mustard'
   tape: 'mustard' | 'dusty' | 'sage' | 'rust'
+  tapeLabel: string
   icon: string
   direction: string
   tilt: number
 }
 
-function FigureCard({ label, value, tone, tape, icon, direction, tilt }: FigureCardProps) {
+function FigureCard({ label, value, tone, tape, tapeLabel, icon, direction, tilt }: FigureCardProps) {
   const toneColor = tone === 'rust' ? colors.rustText : tone === 'sage' ? colors.sageText : '#8a6420'
 
   return (
@@ -214,19 +231,19 @@ function FigureCard({ label, value, tone, tape, icon, direction, tilt }: FigureC
       tilt={tilt}
       tape={tape}
       tapePosition="top-right"
-      tapeLabel={label.toLowerCase()}
-      style={{ flex: 1, minWidth: 150, padding: spacing.md }}
+      tapeLabel={tapeLabel}
+      style={{ flex: 1, minWidth: 140, padding: spacing.md }}
     >
       <Text style={{
         fontFamily: fonts.systemHand,
-        fontSize: 16,
+        fontSize: 14,
         color: colors.dustyText,
       }}>
         {label}
       </Text>
       <Text style={{
         fontFamily: fonts.systemBody,
-        fontSize: 24,
+        fontSize: 26,
         fontWeight: 'bold',
         color: toneColor,
         marginTop: 4,
