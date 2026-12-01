@@ -76,9 +76,12 @@ export default function VerifyEmailScreen() {
     }
   }
 
+  const [resendError, setResendError] = useState<string | null>(null)
+
   const resendCode = async () => {
     setSending(true)
     setNotice(null)
+    setResendError(null)
 
     const email = getValues('email') || emailParam || ''
 
@@ -93,11 +96,13 @@ export default function VerifyEmailScreen() {
       setNotice('A new code has been sent to your email.')
     } catch (caught) {
       const err = caught as { status?: number; message?: string }
-      setNotice(
-        err.status === 404
-          ? 'Verification endpoint not found. Please contact support.'
-          : err.message || 'Could not resend the code.',
-      )
+      if (err.status === 404) {
+        setResendError(
+          'The resend endpoint is not available on the server. Please register again to receive a new code.',
+        )
+      } else {
+        setNotice(err.message || 'Could not resend the code.')
+      }
     } finally {
       setSending(false)
     }
@@ -322,6 +327,12 @@ export default function VerifyEmailScreen() {
                   </Text>
                 </View>
               </View>
+
+                {resendError ? (
+                  <StickyNote label="resend failed" tone="warn">
+                    {resendError}
+                  </StickyNote>
+                ) : null}
 
               {/* Back to login */}
               <View
