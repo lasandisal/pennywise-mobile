@@ -66,28 +66,28 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="(tabs)/index"
+        name="index"
         options={{
           title: 'Dashboard',
           tabBarLabel: 'Dashboard',
         }}
       />
       <Tabs.Screen
-        name="(tabs)/transactions"
+        name="transactions"
         options={{
           title: 'Ledger',
           tabBarLabel: 'Ledger',
         }}
       />
       <Tabs.Screen
-        name="(tabs)/activity"
+        name="activity"
         options={{
           title: 'Activity',
           tabBarLabel: 'Activity',
         }}
       />
       <Tabs.Screen
-        name="(tabs)/settings"
+        name="settings"
         options={{
           title: 'Settings',
           tabBarLabel: 'Settings',
