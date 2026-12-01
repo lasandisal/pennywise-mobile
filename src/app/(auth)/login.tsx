@@ -9,6 +9,7 @@ import {
   TextInput,
   Platform,
   useWindowDimensions,
+  TouchableOpacity,
 } from 'react-native'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -138,10 +139,14 @@ export default function LoginScreen() {
                   <StickyNote label="it did not work" tone="warn">
                     {error}
                   </StickyNote>
-                  {(error?.toLowerCase().includes('verify') ||
-                    error?.toLowerCase().includes('email')) && (
+                  <TouchableOpacity
+                    onPress={() => (router.push as any)('/verify-email')}
+                    style={{
+                      alignItems: 'center',
+                      marginTop: spacing.sm,
+                    }}
+                  >
                     <Text
-                      onPress={() => (router.push as any)('/verify-email', { email: '' })}
                       style={{
                         fontFamily: fonts.systemHand,
                         fontSize: 16,
@@ -153,7 +158,7 @@ export default function LoginScreen() {
                     >
                       Verify your email →
                     </Text>
-                  )}
+                  </TouchableOpacity>
                 </View>
               ) : null}
 
