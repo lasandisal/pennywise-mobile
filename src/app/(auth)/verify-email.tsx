@@ -80,12 +80,23 @@ export default function VerifyEmailScreen() {
     setSending(true)
     setNotice(null)
 
+    const email = getValues('email') || emailParam || ''
+
+    if (!email) {
+      setNotice('Please enter your email address first.')
+      setSending(false)
+      return
+    }
+
     try {
-      await api.resendVerification(getValues('email') || emailParam || '')
+      await api.resendVerification(email)
       setNotice('A new code has been sent to your email.')
     } catch (caught) {
+      const err = caught as { status?: number; message?: string }
       setNotice(
-        caught instanceof Error ? caught.message : 'Could not resend the code.',
+        err.status === 404
+          ? 'Verification endpoint not found. Please contact support.'
+          : err.message || 'Could not resend the code.',
       )
     } finally {
       setSending(false)
