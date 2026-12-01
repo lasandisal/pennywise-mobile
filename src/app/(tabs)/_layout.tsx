@@ -8,9 +8,42 @@
 
 import { Tabs } from 'expo-router'
 import { Text } from 'react-native'
+import { useRouter, usePathname } from 'expo-router'
+import { useAuth } from '@/context/AuthContext'
 import { colors, fonts } from '@/theme/native'
 
+/** Signed-out screens that must not be bounced back to login. */
+const AUTH_ROUTES = [
+  '/login',
+  '/register',
+  '/verify-email',
+  '/forgot-password',
+  '/reset-password',
+]
+
 export default function TabsLayout() {
+  const { user, initialising } = useAuth()
+  const router = useRouter()
+  const pathname = usePathname()
+
+  const isAuthRoute = AUTH_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  )
+
+  if (initialising) {
+    return null
+  }
+
+  if (!user && !isAuthRoute) {
+    router.replace('/login')
+    return null
+  }
+
+  if (user && isAuthRoute) {
+    router.replace('/')
+    return null
+  }
+
   return (
     <Tabs
       screenOptions={{
