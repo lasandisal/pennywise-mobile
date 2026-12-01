@@ -1,25 +1,29 @@
 /**
  * New entry — "pin a new entry".
  *
- * react-hook-form + Zod validation mirrors the backend's Zod rules. Amounts are
- * typed as major units (decimals) and converted to integer minor units before
- * they leave the screen — matching the web app's TransactionForm.
+ * react-hook-form + Zod validation mirrors the backend's Zod rules. Uses
+ * Controller for React Native TextInputs and TanStack Query useMutation with
+ * the authenticated API client.
  */
 
-import { useState, Fragment } from 'react'
+import { useState } from 'react'
 import {
-  ScrollView,
-  View,
-  Text,
-  StatusBar,
-  TextInput,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  View,
 } from 'react-native'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 
+import { api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
 import {
   EXPENSE_CATEGORIES,
@@ -27,7 +31,8 @@ import {
   type TransactionType,
 } from '@/types'
 import { isValidAmount, toMinor, type CurrencyCode } from '@/utils/money'
-import { PaperCard, InkButton, StickyNote } from '@/components'
+import { toDateInputValue, toTimeInputValue } from '@/utils/formatDate'
+import { InkButton, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
 const schema = z.object({
@@ -39,30 +44,29 @@ const schema = z.object({
   currency: z.string().min(1, 'Choose a currency.'),
   category: z.string().min(1, 'Pick a valid category.'),
   description: z.string().optional(),
-  date: z.string().min(1, 'Choose a valid date.'),
-  time: z.string().regex(/^\d{2}:\d{2}$/, 'Choose a valid time.'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format.'),
+  time: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:MM format.'),
 })
 
 type FormData = z.infer<typeof schema>
 
-type NewEntryProps = {
-  saving?: boolean
-  onCancelEdit?: () => void
-}
-
-export default function NewEntryScreen({ saving, onCancelEdit }: NewEntryProps = {}) {
+export default function NewEntryScreen() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { options, display } = useCurrency()
 
   const [type, setType] = useState<TransactionType>('expense')
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(display)
+  const [selectedCategory, setSelectedCategory] = useState<string>(EXPENSE_CATEGORIES[0])
   const [submitError, setSubmitError] = useState<string | null>(null)
 
+  const now = new Date()
+
   const {
-    register,
+    control,
     handleSubmit,
     formState: { errors },
     setValue,
-    watch,
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -71,382 +75,425 @@ export default function NewEntryScreen({ saving, onCancelEdit }: NewEntryProps =
       currency: display,
       category: EXPENSE_CATEGORIES[0],
       description: '',
-      date: new Date().toISOString().slice(0, 10),
-      time: new Date().toTimeString().slice(0, 5),
+      date: toDateInputValue(now),
+      time: toTimeInputValue(now),
     },
   })
 
-  const currentCurrency = watch('currency') as CurrencyCode
-
-  const onSubmit = async (data: FormData) => {
-    setSubmitError(null)
-    try {
-      const response = await fetch(
-        `${process.env.EXPO_PUBLIC_API_URL || 'https://pennywise-api.vercel.app'}/api/transactions`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type: data.type,
-            amountMinor: toMinor(Number(data.amount)),
-            currency: data.currency,
-            category: data.category,
-            description: data.description?.trim() || undefined,
-            date: new Date(`${data.date}T${data.time}`).toISOString(),
-          }),
-        },
+  const createMutation = useMutation({
+    mutationFn: (data: FormData) =>
+      api.createTransaction({
+        type: data.type,
+        amountMinor: toMinor(Number(data.amount)),
+        currency: data.currency,
+        category: data.category,
+        description: data.description?.trim() || undefined,
+        date: new Date(`${data.date}T${data.time}`).toISOString(),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      void queryClient.invalidateQueries({ queryKey: ['activity'] })
+      router.back()
+    },
+    onError: (caught) => {
+      setSubmitError(
+        caught instanceof Error
+          ? caught.message
+          : 'The entry could not be saved. Please try again.',
       )
+    },
+  })
 
-      if (!response.ok) {
-        throw new Error('The entry could not be saved. Please try again.')
-      }
-
-      void router.back()
-    } catch {
-      setSubmitError('The entry could not be saved. Please try again.')
-    }
+  const onSubmit = (data: FormData) => {
+    setSubmitError(null)
+    createMutation.mutate(data)
   }
 
   const switchType = (next: TransactionType) => {
+    const defaultCategory = next === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]
     setType(next)
-    setValue('category', next === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0])
+    setSelectedCategory(defaultCategory)
+    setValue('type', next)
+    setValue('category', defaultCategory)
   }
 
+  const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+  const currencyCodes = Object.keys(options) as CurrencyCode[]
+
   return (
-    <Fragment>
-      <StatusBar barStyle="auto" />
-      <ScrollView
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1, backgroundColor: colors.parchment }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
     >
-      <View style={{ gap: spacing.sm }}>
-        <Text style={{
-          fontFamily: fonts.systemDisplay,
-          fontSize: 20,
-          fontWeight: 'bold',
-          color: colors.ink,
-        }}>
-          Pin a new entry
-        </Text>
-      </View>
-
-      <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-        {/* Type toggle */}
-        <View style={{ marginBottom: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-            marginBottom: 6,
-          }}>
-            What kind of entry?
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Pressable
-              onPress={() => switchType('expense')}
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl }}
+      >
+        <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
+          {/* Type toggle */}
+          <View style={{ marginBottom: spacing.xs }}>
+            <Text
               style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderWidth: 2,
-                borderStyle: 'dashed',
-                borderColor: type === 'expense' ? colors.rust : `${colors.ink}25`,
-                backgroundColor: type === 'expense' ? `${colors.rust}1a` : `${colors.cream}60`,
-                paddingVertical: 10,
-                borderRadius: 2,
-              }}
-            >
-              <Text style={{
-                fontSize: 13,
-                color: type === 'expense' ? colors.rustText : `${colors.inkSoft}99`,
-                fontFamily: fonts.systemBody,
-              }}>
-                ↓ Money out
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchType('income')}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderWidth: 2,
-                borderStyle: 'dashed',
-                borderColor: type === 'income' ? colors.sage : `${colors.ink}25`,
-                backgroundColor: type === 'income' ? `${colors.sage}1a` : `${colors.cream}60`,
-                paddingVertical: 10,
-                borderRadius: 2,
-              }}
-            >
-              <Text style={{
-                fontSize: 13,
-                color: type === 'income' ? colors.sageText : `${colors.inkSoft}99`,
-                fontFamily: fonts.systemBody,
-              }}>
-                ↑ Money in
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Amount + currency */}
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
-          <View style={{ flex: 1, gap: spacing.sm }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}>
-              How much?
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-              <Text style={{
+                fontFamily: fonts.systemHand,
                 fontSize: 16,
-                color: colors.inkSoft,
-                fontFamily: fonts.systemBody,
-              }}>
-                {options[currentCurrency].symbol}
-              </Text>
-              <TextInput
-                {...register('amount')}
-                keyboardType="numeric"
-                placeholder="0.00"
+                color: colors.dustyText,
+                marginBottom: 6,
+              }}
+            >
+              What kind of entry?
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                onPress={() => switchType('expense')}
                 style={{
-                  borderBottomWidth: 1.5,
-                  borderColor: `${colors.ink}75`,
-                  paddingVertical: 8,
-                  fontSize: 16,
-                  color: colors.ink,
-                  fontFamily: fonts.systemBody,
-                  minHeight: 44,
                   flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 2,
+                  borderStyle: 'dashed',
+                  borderColor: type === 'expense' ? colors.rust : `${colors.ink}25`,
+                  backgroundColor: type === 'expense' ? `${colors.rust}1a` : `${colors.cream}60`,
+                  paddingVertical: 10,
+                  borderRadius: 2,
                 }}
-                placeholderTextColor={`${colors.inkSoft}88`}
-              />
-              {errors.amount && (
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 12,
-                  color: colors.rustText,
-                  marginTop: 2,
-                }}>
-                  {errors.amount.message}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: type === 'expense' ? colors.rustText : `${colors.inkSoft}99`,
+                    fontFamily: fonts.systemBody,
+                  }}
+                >
+                  − Money out
                 </Text>
-              )}
+              </Pressable>
+              <Pressable
+                onPress={() => switchType('income')}
+                style={{
+                  flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 2,
+                  borderStyle: 'dashed',
+                  borderColor: type === 'income' ? colors.sage : `${colors.ink}25`,
+                  backgroundColor: type === 'income' ? `${colors.sage}1a` : `${colors.cream}60`,
+                  paddingVertical: 10,
+                  borderRadius: 2,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: type === 'income' ? colors.sageText : `${colors.inkSoft}99`,
+                    fontFamily: fonts.systemBody,
+                  }}
+                >
+                  + Money in
+                </Text>
+              </Pressable>
             </View>
           </View>
-          <View style={{ gap: spacing.sm }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}>
-              In which?
-            </Text>
-            <Pressable
-              onPress={() => {}}
-              style={{
-                borderBottomWidth: 1.5,
-                borderColor: `${colors.ink}75`,
-                paddingVertical: 8,
-                minHeight: 44,
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{
-                fontSize: 14,
-                color: colors.ink,
-                fontFamily: fonts.systemBody,
-              }}>
-                {currentCurrency}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
 
-        {/* Category */}
-        <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            Which category?
-          </Text>
-          <Pressable
-            onPress={() => {}}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              minHeight: 44,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Text style={{
-              fontSize: 14,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-            }}>
-              {type === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]}
-            </Text>
-          </Pressable>
-          {errors.category && (
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 12,
-              color: colors.rustText,
-              marginTop: 2,
-            }}>
-              {errors.category.message}
-            </Text>
-          )}
-        </View>
-
-        {/* Date + time */}
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
-          <View style={{ flex: 1, gap: spacing.sm }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}>
-              Which day?
-            </Text>
-            <Pressable
-              onPress={() => {}}
+          {/* Amount */}
+          <View style={{ gap: spacing.xs }}>
+            <Text
               style={{
-                borderBottomWidth: 1.5,
-                borderColor: `${colors.ink}75`,
-                paddingVertical: 8,
-                minHeight: 44,
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{
-                fontSize: 14,
-                color: colors.ink,
-                fontFamily: fonts.systemBody,
-              }}>
-                {new Date().toISOString().slice(0, 10)}
-              </Text>
-            </Pressable>
-            {errors.date && (
-              <Text style={{
                 fontFamily: fonts.systemHand,
-                fontSize: 12,
-                color: colors.rustText,
-                marginTop: 2,
-              }}>
-                {errors.date.message}
-              </Text>
-            )}
-          </View>
-          <View style={{ gap: spacing.sm }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}>
-              What time?
-            </Text>
-            <Pressable
-              onPress={() => {}}
-              style={{
-                borderBottomWidth: 1.5,
-                borderColor: `${colors.ink}75`,
-                paddingVertical: 8,
-                minHeight: 44,
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
+                fontSize: 16,
+                color: colors.dustyText,
               }}
             >
-              <Text style={{
-                fontSize: 14,
-                color: colors.ink,
-                fontFamily: fonts.systemBody,
-              }}>
-                {new Date().toTimeString().slice(0, 5)}
+              How much?
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text
+                style={{
+                  fontSize: 18,
+                  color: colors.inkSoft,
+                  fontFamily: fonts.systemBody,
+                }}
+              >
+                {options[selectedCurrency].symbol}
               </Text>
-            </Pressable>
-            {errors.time && (
-              <Text style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 12,
-                color: colors.rustText,
-                marginTop: 2,
-              }}>
-                {errors.time.message}
+              <Controller
+                control={control}
+                name="amount"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    style={{
+                      flex: 1,
+                      borderBottomWidth: 1.5,
+                      borderColor: `${colors.ink}75`,
+                      paddingVertical: 8,
+                      fontSize: 18,
+                      color: colors.ink,
+                      fontFamily: fonts.systemBody,
+                      minHeight: 44,
+                    }}
+                    placeholderTextColor={`${colors.inkSoft}88`}
+                  />
+                )}
+              />
+            </View>
+            {errors.amount ? (
+              <Text style={{ fontFamily: fonts.systemHand, fontSize: 13, color: colors.rustText }}>
+                {errors.amount.message}
               </Text>
-            )}
+            ) : null}
           </View>
-        </View>
 
-        {/* Note */}
-        <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            A note for later? (optional)
-          </Text>
-          <TextInput
-            {...register('description')}
-            placeholder="Sunday market"
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 16,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 44,
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-          />
-        </View>
+          {/* Currency */}
+          <View style={{ gap: spacing.xs }}>
+            <Text
+              style={{
+                fontFamily: fonts.systemHand,
+                fontSize: 16,
+                color: colors.dustyText,
+              }}
+            >
+              In which currency?
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {currencyCodes.map((code) => {
+                const active = selectedCurrency === code
+                return (
+                  <Pressable
+                    key={code}
+                    onPress={() => {
+                      setSelectedCurrency(code)
+                      setValue('currency', code)
+                    }}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderWidth: 1.5,
+                      borderStyle: 'dashed',
+                      borderColor: active ? colors.rust : `${colors.ink}25`,
+                      backgroundColor: active ? `${colors.rust}1a` : colors.cream,
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: fonts.systemBody,
+                        color: active ? colors.rustText : colors.inkSoft,
+                      }}
+                    >
+                      {code} ({options[code].symbol})
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
 
-        {submitError && (
-          <StickyNote label="it did not work" tone="warn">
-            {submitError}
-          </StickyNote>
-        )}
+          {/* Category */}
+          <View style={{ gap: spacing.xs }}>
+            <Text
+              style={{
+                fontFamily: fonts.systemHand,
+                fontSize: 16,
+                color: colors.dustyText,
+              }}
+            >
+              Which category?
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {categories.map((cat) => {
+                const active = selectedCategory === cat
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => {
+                      setSelectedCategory(cat)
+                      setValue('category', cat)
+                    }}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderWidth: 1.5,
+                      borderStyle: 'dashed',
+                      borderColor: active ? colors.dusty : `${colors.ink}25`,
+                      backgroundColor: active ? `${colors.dusty}20` : colors.cream,
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: fonts.systemBody,
+                        color: active ? colors.dustyText : colors.inkSoft,
+                      }}
+                    >
+                      {cat}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+            {errors.category ? (
+              <Text style={{ fontFamily: fonts.systemHand, fontSize: 13, color: colors.rustText }}>
+                {errors.category.message}
+              </Text>
+            ) : null}
+          </View>
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
-          <InkButton
-            variant="primary"
-            onPress={() => void handleSubmit(onSubmit)(undefined as any)}
-            disabled={saving}
-          >
-            {saving ? 'Pinning…' : 'Add to the ledger'}
-          </InkButton>
-          {onCancelEdit && (
-            <InkButton onPress={onCancelEdit} disabled={saving}>
-              Leave it as it was
-            </InkButton>
-          )}
-        </View>
+          {/* Date + time */}
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <Text
+                style={{
+                  fontFamily: fonts.systemHand,
+                  fontSize: 16,
+                  color: colors.dustyText,
+                }}
+              >
+                Which day?
+              </Text>
+              <Controller
+                control={control}
+                name="date"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="YYYY-MM-DD"
+                    style={{
+                      borderBottomWidth: 1.5,
+                      borderColor: `${colors.ink}75`,
+                      paddingVertical: 8,
+                      fontSize: 14,
+                      color: colors.ink,
+                      fontFamily: fonts.systemBody,
+                      minHeight: 44,
+                    }}
+                    placeholderTextColor={`${colors.inkSoft}88`}
+                  />
+                )}
+              />
+              {errors.date ? (
+                <Text style={{ fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                  {errors.date.message}
+                </Text>
+              ) : null}
+            </View>
 
-        {type === 'income' && (
-          <View style={{ marginTop: spacing.md }}>
-            <StickyNote label="Good to know" tone="info">
-              Income entries join the month&apos;s total straight away, so the balance
-              updates as soon as this is pinned.
+            <View style={{ width: 110, gap: spacing.xs }}>
+              <Text
+                style={{
+                  fontFamily: fonts.systemHand,
+                  fontSize: 16,
+                  color: colors.dustyText,
+                }}
+              >
+                What time?
+              </Text>
+              <Controller
+                control={control}
+                name="time"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="HH:MM"
+                    style={{
+                      borderBottomWidth: 1.5,
+                      borderColor: `${colors.ink}75`,
+                      paddingVertical: 8,
+                      fontSize: 14,
+                      color: colors.ink,
+                      fontFamily: fonts.systemBody,
+                      minHeight: 44,
+                    }}
+                    placeholderTextColor={`${colors.inkSoft}88`}
+                  />
+                )}
+              />
+              {errors.time ? (
+                <Text style={{ fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
+                  {errors.time.message}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Note */}
+          <View style={{ gap: spacing.xs }}>
+            <Text
+              style={{
+                fontFamily: fonts.systemHand,
+                fontSize: 16,
+                color: colors.dustyText,
+              }}
+            >
+              A note for later? (optional)
+            </Text>
+            <Controller
+              control={control}
+              name="description"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <TextInput
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Sunday market"
+                  style={{
+                    borderBottomWidth: 1.5,
+                    borderColor: `${colors.ink}75`,
+                    paddingVertical: 8,
+                    fontSize: 16,
+                    color: colors.ink,
+                    fontFamily: fonts.systemBody,
+                    minHeight: 44,
+                  }}
+                  placeholderTextColor={`${colors.inkSoft}88`}
+                />
+              )}
+            />
+          </View>
+
+          {submitError ? (
+            <StickyNote label="it did not work" tone="warn">
+              {submitError}
             </StickyNote>
+          ) : null}
+
+          <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
+            <InkButton
+              variant="primary"
+              onPress={() => void handleSubmit(onSubmit)()}
+              disabled={createMutation.isPending}
+              style={{ flex: 1 }}
+            >
+              {createMutation.isPending ? 'Pinning…' : 'Add to the ledger'}
+            </InkButton>
+            <InkButton
+              onPress={() => router.back()}
+              disabled={createMutation.isPending}
+            >
+              Cancel
+            </InkButton>
           </View>
-        )}
-      </PaperCard>
-    </ScrollView>
-    </Fragment>
+
+          {type === 'income' ? (
+            <View style={{ marginTop: spacing.xs }}>
+              <StickyNote label="Good to know" tone="info">
+                Income entries join the month&apos;s total straight away, so the balance
+                updates as soon as this is pinned.
+              </StickyNote>
+            </View>
+          ) : null}
+        </PaperCard>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }

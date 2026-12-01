@@ -8,7 +8,14 @@
  */
 
 import { SecureStore } from '../utils/secureStore'
-import type { ReceiptDraft } from '../types'
+import type {
+  ActivityEvent,
+  CreateTransactionInput,
+  Pagination,
+  ReceiptDraft,
+  Transaction,
+  UpdateTransactionInput,
+} from '../types'
 
 export class ApiError extends Error {
   constructor(message: string, public status?: number) {
@@ -73,7 +80,7 @@ export const api = {
       body: { name, email, password },
     }),
   logout: () => request('/auth/logout', { method: 'POST' }),
-  transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string }) => {
+  transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string; q?: string }) => {
     const search = new URLSearchParams()
     if (params?.page) search.set('page', String(params.page))
     if (params?.limit) search.set('limit', String(params.limit))
@@ -81,14 +88,22 @@ export const api = {
     if (params?.category) search.set('category', params.category)
     if (params?.from) search.set('from', params.from)
     if (params?.to) search.set('to', params.to)
-    return request<{ items: unknown[]; pagination: { total: number; totalPages: number } }>(`/transactions?${search}`)
+    if (params?.q) search.set('q', params.q)
+    const suffix = search.toString() ? `?${search}` : ''
+    return request<{ items: Transaction[]; pagination: Pagination }>(`/transactions${suffix}`)
   },
-  createTransaction: (input: unknown) => request('/transactions', { method: 'POST', body: input }),
+  createTransaction: (input: CreateTransactionInput) =>
+    request<{ data: Transaction }>('/transactions', { method: 'POST', body: input }),
+  updateTransaction: (id: string, input: UpdateTransactionInput) =>
+    request<{ data: Transaction }>(`/transactions/${id}`, { method: 'PATCH', body: input }),
+  deleteTransaction: (id: string) =>
+    request<void>(`/transactions/${id}`, { method: 'DELETE' }),
   activity: (params?: { page?: number; limit?: number }) => {
     const search = new URLSearchParams()
     if (params?.page) search.set('page', String(params.page))
     if (params?.limit) search.set('limit', String(params.limit))
-    return request<{ items: unknown[]; pagination: { total: number; totalPages: number } }>(`/activity?${search}`)
+    const suffix = search.toString() ? `?${search}` : ''
+    return request<{ items: ActivityEvent[]; pagination: Pagination }>(`/activity${suffix}`)
   },
   receiptStatus: () => request<{ data: { configured: boolean; mocked: boolean } }>('/receipts/status'),
   parseReceipt: (dataUrl: string, hint?: string) =>

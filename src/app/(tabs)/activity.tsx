@@ -1,28 +1,25 @@
 /**
  * Activity — the ledger's history of events.
- * Mirrors the web app's ActivityPage.
+ * Mirrors the web app's ActivityPage using FlatList and TanStack Query.
  */
 
-import { useState, Fragment } from 'react'
+import { useMemo } from 'react'
 import {
-  ScrollView,
-  View,
-  Text,
-  StatusBar,
   FlatList,
+  StatusBar,
+  Text,
+  View,
 } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { useQuery } from '@tanstack/react-query'
 
-import { StickyNote } from '@/components'
+import { api } from '@/api/client'
+import { useAuth } from '@/context/AuthContext'
+import { EmptyState, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
-
-type ActivityEvent = {
-  _id: string
-  type: string
-  amountMinor?: number
-  currency?: string
-  description?: string
-  occurredAt: string
-}
+import { formatDateTime } from '@/utils/formatDate'
+import { formatMinorAs, toCurrencyCode } from '@/utils/money'
+import type { ActivityEvent } from '@/types'
 
 const LABELS: Record<string, string> = {
   income: 'Income recorded',
@@ -38,73 +35,128 @@ const LABELS: Record<string, string> = {
 }
 
 export default function ActivityScreen() {
-  const [events] = useState<ActivityEvent[]>([])
+  const { user } = useAuth()
+
+  const {
+    data,
+    isLoading,
+    isRefetching,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['activity'],
+    queryFn: () => api.activity({ page: 1, limit: 50 }),
+    enabled: !!user,
+  })
+
+  const events: ActivityEvent[] = useMemo(() => data?.items ?? [], [data])
 
   return (
-    <Fragment>
-      <StatusBar barStyle="auto" />
-      <ScrollView
-      style={{ flex: 1, backgroundColor: colors.parchment }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
-    >
-      {events.length === 0 ? (
-        <Text style={{
-          fontFamily: fonts.systemHand,
-          fontSize: 20,
-          color: colors.inkSoft,
-          textAlign: 'center',
-          marginTop: 40,
-        }}>
-          No activity recorded yet.
-        </Text>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+      <StatusBar barStyle="dark-content" />
+
+      {isLoading ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: colors.inkSoft }}>
+            Reading the margin notes…
+          </Text>
+        </View>
       ) : (
         <FlatList
           data={events}
-          renderItem={({ item }) => (
-            <View style={{
-              borderBottomWidth: 1,
-              borderColor: `${colors.ink}15`,
-              borderStyle: 'dashed',
-              paddingVertical: 12,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'flex-start',
-            }}>
-              <View>
-                <Text style={{
+          keyExtractor={(item) => item._id}
+          refreshing={isRefetching}
+          onRefresh={() => void refetch()}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            padding: spacing.lg,
+            paddingBottom: spacing.xxxl,
+            gap: spacing.sm,
+          }}
+          ListHeaderComponent={
+            <View style={{ marginBottom: spacing.sm, gap: spacing.sm }}>
+              <Text
+                style={{
                   fontFamily: fonts.systemDisplay,
-                  fontSize: 16,
+                  fontSize: 24,
                   fontWeight: 'bold',
                   color: colors.ink,
-                }}>
-                  {LABELS[item.type] || item.type}
-                </Text>
-                <Text style={{
-                  fontSize: 13,
-                  color: colors.inkSoft,
-                  marginTop: 2,
-                }}>
-                  {item.description || 'No description'} · {new Date(item.occurredAt).toLocaleString()}
-                </Text>
-              </View>
-              {item.amountMinor !== undefined && item.currency && (
-                <Text style={{
-                  fontFamily: fonts.systemDisplay,
+                }}
+              >
+                Activity log
+              </Text>
+              <Text
+                style={{
+                  fontFamily: fonts.systemHand,
                   fontSize: 16,
-                  fontWeight: 'bold',
-                  color: colors.rustText,
-                }}>
-                  {(item.amountMinor / 100).toFixed(2)} {item.currency}
-                </Text>
-              )}
+                  color: colors.dustyText,
+                }}
+              >
+                A chronological trail of every change in your ledger
+              </Text>
+              {error ? (
+                <StickyNote label="could not load activity" tone="warn">
+                  {error instanceof Error ? error.message : 'Unable to load activity.'}
+                </StickyNote>
+              ) : null}
             </View>
+          }
+          ListEmptyComponent={
+            <PaperCard style={{ padding: spacing.md }}>
+              <EmptyState
+                message="No activity recorded yet."
+                caption="Pin or update an entry and its history will appear here."
+              />
+            </PaperCard>
+          }
+          renderItem={({ item }) => (
+            <PaperCard style={{ padding: spacing.md }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: spacing.sm,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontFamily: fonts.systemDisplay,
+                      fontSize: 16,
+                      fontWeight: 'bold',
+                      color: colors.ink,
+                    }}
+                  >
+                    {LABELS[item.type] || item.type}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: colors.inkSoft,
+                      marginTop: 4,
+                    }}
+                  >
+                    {item.description || 'Ledger event'} · {formatDateTime(item.occurredAt)}
+                  </Text>
+                </View>
+                {item.amountMinor !== undefined && item.currency ? (
+                  <Text
+                    style={{
+                      fontFamily: fonts.systemBody,
+                      fontSize: 15,
+                      fontWeight: 'bold',
+                      color: colors.rustText,
+                    }}
+                  >
+                    {formatMinorAs(item.amountMinor, toCurrencyCode(item.currency))}
+                  </Text>
+                ) : null}
+              </View>
+            </PaperCard>
           )}
-          keyExtractor={item => item._id}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: spacing.xxl }}
         />
       )}
-    </ScrollView>
-    </Fragment>
+    </SafeAreaView>
   )
 }
