@@ -34,6 +34,41 @@ const LABELS: Record<string, string> = {
   holding_deleted: 'Holding archived',
 }
 
+/** Color rules follow financial best practice: rust only means money going out,
+ * sage only means money coming in, and dusty/ink is neutral metadata.
+ * Never colour every amount the same — colour is the signal for direction. */
+const ACTIVITY_TONE: Record<ActivityEvent['type'], 'sage' | 'rust' | 'dusty'> = {
+  income: 'sage',
+  expense: 'rust',
+  vault_deposit: 'sage',
+  vault_withdrawal: 'rust',
+  vault_value_update: 'dusty',
+  transaction_edited: 'dusty',
+  transaction_deleted: 'rust',
+  holding_created: 'sage',
+  holding_edited: 'dusty',
+  holding_deleted: 'rust',
+}
+
+const ACTIVITY_ICON: Record<ActivityEvent['type'], string> = {
+  income: '↑',
+  expense: '↓',
+  vault_deposit: '↑',
+  vault_withdrawal: '↓',
+  vault_value_update: '◆',
+  transaction_edited: '✎',
+  transaction_deleted: '✖',
+  holding_created: '↑',
+  holding_edited: '✎',
+  holding_deleted: '✖',
+}
+
+const TONE_COLOR: Record<'sage' | 'rust' | 'dusty', string> = {
+  sage: colors.sageText,
+  rust: colors.rustText,
+  dusty: colors.dustyText,
+}
+
 export default function ActivityScreen() {
   const { user } = useAuth()
 
@@ -146,10 +181,10 @@ export default function ActivityScreen() {
                       fontFamily: fonts.systemBody,
                       fontSize: 15,
                       fontWeight: 'bold',
-                      color: colors.rustText,
+                      color: TONE_COLOR[ACTIVITY_TONE[item.type]],
                     }}
                   >
-                    {formatMinorAs(item.amountMinor, toCurrencyCode(item.currency))}
+                    {ACTIVITY_ICON[item.type]} {formatMinorAs(item.amountMinor, toCurrencyCode(item.currency))}
                   </Text>
                 ) : null}
               </View>
