@@ -131,6 +131,25 @@ The Settings screen (`src/app/(tabs)/settings.tsx`) has two cards:
 - **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). Changing display currency does **not** rewrite stored amounts — entries are converted on-the-fly for display only. Shows base currency and exchange rate.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** button signs you out, clears the stored token, but your entries remain in the database.
 
+### 9. Receipt Scanning — "Read a receipt for me"
+
+The Receipt Clip (`src/components/ReceiptClip.tsx`) lets you scan a paper receipt with your phone's camera and have it pre-fill a new entry:
+
+- **Camera capture** — Uses `expo-camera` to take a photo of the receipt directly within the app.
+- **Gallery fallback** — Uses `expo-image-picker` to choose an existing photo from your photo library.
+- **Receipt parsing** — The photo is sent to the backend (`POST /api/receipts/parse`) which uses OCR/vision to extract the amount, currency, category, merchant, and date.
+- **Pre-fill only** — The reading pre-fills the New Entry form but is never saved until you review it and tap "Add to the ledger."
+- **Amount confidence** — If the model couldn't read the amount confidently, the amount field is left blank for you to fill in manually.
+
+### 10. Voice Dictation — "Speak it in"
+
+The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction using your device's microphone:
+
+- **Speech recognition** — Uses `expo-speech-recognition` (native Web Speech API on mobile) to transcribe your voice in real time.
+- **Type or speak** — You can speak into the microphone or type your entry manually.
+- **Parse to entry** — The transcript is sent to the backend (`POST /api/voice/parse`) which extracts the amount, currency, category, and date.
+- **Pre-fill only** — Like receipts, the dictated draft pre-fills the form for your review before pinning.
+
 ---
 
 ## 🔗 How the Backend Connects to the UI
@@ -270,7 +289,7 @@ This is a common point of confusion. Here is the distinction:
 | Charts | react-native-gifted-charts | Native charts (Recharts is browser-only). |
 | Lists | FlatList | Fast rendering with `keyExtractor` and `React.memo`. |
 | Styling | StyleSheet + theme file | Single theme file for colours, fonts, spacing. |
-| Native features | expo-camera/expo-image-picker, expo-local-authentication, expo-notifications, expo-speech-recognition, @react-native-community/netinfo | Receipt scan, biometric lock, reminders, voice entry, offline queue. |
+| Native features | expo-camera/expo-image-picker, expo-speech-recognition, expo-local-authentication, expo-notifications, @react-native-community/netinfo | Receipt scan, biometric lock, reminders, voice entry, offline queue. |
 | Builds | EAS (development build + preview APK) | Voice recognition needs development build; APK is the submission artifact. |
 | Backend | Express + MongoDB Atlas + Mongoose | Unchanged from web app. |
 | Auth | JWT access token + rotating refresh token | Short-lived access, revocable refresh sessions. |

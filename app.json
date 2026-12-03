@@ -8,7 +8,11 @@
     "scheme": "pennywise",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Pennywise needs camera access to scan receipts.",
+        "NSMicrophoneUsageDescription": "Pennywise needs microphone access for voice dictation."
+      }
     },
     "android": {
       "package": "com.lasandisal.pennywise",
@@ -18,7 +22,11 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "server",
@@ -35,7 +43,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-speech-recognition"
+      "expo-speech-recognition",
+      "expo-camera"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,3 +1,12 @@
+/**
+ * ReceiptClip — camera receipt capture for Pennywise.
+ *
+ * Uses expo-camera for native camera capture and expo-image-picker as a gallery
+ * fallback. The result only ever PRE-FILLS the pin-a-new-entry form — nothing is
+ * saved until the person looks at it and pins it. A vision model can misread a
+ * total, and a ledger should never accept a figure nobody checked.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ScrollView,
@@ -8,7 +17,10 @@ import {
   View,
   Image,
 } from 'react-native'
+import { CameraView } from 'expo-camera'
+import { Camera } from 'expo-camera'
 import * as ImagePicker from 'expo-image-picker'
+import { PermissionResponse } from 'expo'
 
 import { ApiError, api } from '../api/client'
 import { useCurrency } from '../context/CurrencyContext'
@@ -24,13 +36,6 @@ interface ReceiptClipProps {
   onParsed: (draft: ReceiptDraft) => void
 }
 
-/**
- * A scrapbook clipping you can drop a receipt or a photo of a handwritten note onto.
- *
- * The result only ever PRE-FILLS the form — nothing is saved until the person looks at
- * it and pins it. A vision model can misread a total, and a ledger should never accept
- * a figure nobody checked.
- */
 export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const { display, options } = useCurrency()
   const [available, setAvailable] = useState<boolean | null>(null)
@@ -40,10 +45,16 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<ReceiptDraft | null>(null)
+  const [cameraPermission, setCameraPermission] = useState<
+    PermissionResponse['status'] | null
+  >(null)
+
+  const cameraRef = useRef<any>(null)
 
   /** Whether Pennywise can actually store this code, not merely recognise it. */
   const isSupported = (code: string) => code.toUpperCase() in options
 
+  /** Check whether receipt parsing is configured on the backend. */
   useEffect(() => {
     let cancelled = false
 
@@ -63,6 +74,21 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     }
   }, [])
 
+  /** Request camera permission on mount so the camera button works immediately. */
+  useEffect(() => {
+    let cancelled = false
+
+    Camera.requestCameraPermissionsAsync().then((permission: PermissionResponse) => {
+      if (!cancelled) {
+        setCameraPermission(permission.status)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const reset = useCallback(() => {
     setPreview(null)
     setDraft(null)
@@ -70,8 +96,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     setHint('')
   }, [])
 
-  async function pickImage() {
-    // Request camera roll permission
+  /** Pick an existing photo from the device gallery. */
+  const pickFromGallery = useCallback(async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
     if (permissionResult.granted !== true) {
       setError('Photo library access is required to pick a receipt.')
@@ -91,7 +117,37 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     const asset = result.assets[0]
     if (!asset.base64) return
 
-    const fileSize = (asset.base64.length * 3) / 4
+    await processImage(`data:image/jpeg;base64,${asset.base64}`)
+  }, [])
+
+  /** Capture a photo with the device camera. */
+  const capturePhoto = useCallback(async () => {
+    if (cameraPermission !== 'granted') {
+      setError('Camera permission is required to take a photo.')
+      return
+    }
+
+    try {
+      const photo = await cameraRef.current?.takePictureAsync({
+        quality: 0.8,
+        base64: true,
+        skipProcessing: true,
+      })
+
+      if (!photo || !photo.base64) {
+        setError('Could not capture the photo. Try again.')
+        return
+      }
+
+      await processImage(`data:image/jpeg;base64,${photo.base64}`)
+    } catch {
+      setError('Could not capture the photo. Try again.')
+    }
+  }, [cameraPermission])
+
+  /** Shared handler: validate size, show preview, send to backend parser. */
+  const processImage = useCallback(async (dataUrl: string) => {
+    const fileSize = (dataUrl.length * 3) / 4
     if (fileSize > MAX_IMAGE_BYTES) {
       setError('That photo is too large. Try a smaller one.')
       return
@@ -102,12 +158,9 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     setReading(true)
 
     try {
-      setPreview(`data:image/jpeg;base64,${asset.base64}`)
+      setPreview(dataUrl)
 
-      const result = await api.parseReceipt(
-        `data:image/jpeg;base64,${asset.base64}`,
-        hint || undefined,
-      )
+      const result = await api.parseReceipt(dataUrl, hint || undefined)
 
       setDraft(result.data)
       onParsed(result.data)
@@ -120,10 +173,10 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     } finally {
       setReading(false)
     }
-  }
+  }, [hint, onParsed])
 
-  // The card is always rendered. Hiding it entirely meant someone could not tell
-  // whether the feature was missing, broken, or simply not set up yet.
+  // The card is always rendered so the user can see whether the feature is
+  // missing, broken, or simply not set up yet.
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.parchment }}
@@ -138,12 +191,14 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         tapeLabel="clipping"
         style={{ padding: spacing.lg }}
       >
-        <Text style={{
-          fontFamily: fonts.systemDisplay,
-          fontSize: 18,
-          fontWeight: 'bold',
-          color: colors.ink,
-        }}>
+        <Text
+          style={{
+            fontFamily: fonts.systemDisplay,
+            fontSize: 18,
+            fontWeight: 'bold',
+            color: colors.ink,
+          }}
+        >
           Read a receipt for me
         </Text>
 
@@ -158,13 +213,20 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
           </StickyNote>
         ) : null}
 
-        {/* The button triggers the image picker, which opens the system camera or gallery on a phone. */}
+        {/* ── Capture / choose photo ──────────────────────────── */}
         <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
           <InkButton
-            onPress={pickImage}
+            onPress={capturePhoto}
+            disabled={reading || cameraPermission !== 'granted' || available === false}
+          >
+            {reading ? 'Reading…' : 'Take photo'}
+          </InkButton>
+
+          <InkButton
+            onPress={pickFromGallery}
             disabled={reading || available === false}
           >
-            {reading ? 'Reading…' : 'Choose a photo'}
+            Choose from gallery
           </InkButton>
 
           {preview ? (
@@ -174,11 +236,40 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
           ) : null}
         </View>
 
+        {/* Live camera preview — only shown when permission granted. */}
+        {cameraPermission === 'granted' && available !== false && (
+          <View
+            style={{
+              marginTop: spacing.lg,
+              borderWidth: 1,
+              borderColor: `${colors.ink}30`,
+              borderRadius: 2,
+              overflow: 'hidden',
+              aspectRatio: 4 / 3,
+            }}
+          >
+            <CameraView
+              ref={cameraRef}
+              style={{ flex: 1 }}
+              facing="back"
+              flash="off"
+              mute={true}
+            />
+          </View>
+        )}
+
+        {cameraPermission === 'denied' && (
+          <StickyNote label="camera permission needed" tone="warn">
+            Pennywise needs camera access to scan receipts. Enable it in your phone
+            settings, or use “Choose from gallery” instead.
+          </StickyNote>
+        )}
+
         {available === false ? (
           <StickyNote label="not set up yet" tone="warn">
-  Reading receipts needs an OPENAI_API_KEY in the backend&apos;s .env. Add one and
-  restart, or set RECEIPT_MOCK=true to try the flow with made-up readings.
-</StickyNote>
+            Reading receipts needs an OPENAI_API_KEY in the backend&apos;s .env. Add one and
+            restart, or set RECEIPT_MOCK=true to try the flow with made-up readings.
+          </StickyNote>
         ) : null}
 
         {/* An extra clue measurably helps on handwriting, where the pixels are ambiguous. */}
