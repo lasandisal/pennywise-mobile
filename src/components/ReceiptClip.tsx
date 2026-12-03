@@ -96,6 +96,36 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     setHint('')
   }, [])
 
+  /** Shared handler: validate size, show preview, send to backend parser. */
+  const processImage = useCallback(async (dataUrl: string) => {
+    const fileSize = (dataUrl.length * 3) / 4
+    if (fileSize > MAX_IMAGE_BYTES) {
+      setError('That photo is too large. Try a smaller one.')
+      return
+    }
+
+    setError(null)
+    setDraft(null)
+    setReading(true)
+
+    try {
+      setPreview(dataUrl)
+
+      const result = await api.parseReceipt(dataUrl, hint || undefined)
+
+      setDraft(result.data)
+      onParsed(result.data)
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'The receipt could not be read. Try a clearer photo.',
+      )
+    } finally {
+      setReading(false)
+    }
+  }, [hint, onParsed])
+
   /** Pick an existing photo from the device gallery. */
   const pickFromGallery = useCallback(async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
@@ -144,36 +174,6 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
       setError('Could not capture the photo. Try again.')
     }
   }, [cameraPermission])
-
-  /** Shared handler: validate size, show preview, send to backend parser. */
-  const processImage = useCallback(async (dataUrl: string) => {
-    const fileSize = (dataUrl.length * 3) / 4
-    if (fileSize > MAX_IMAGE_BYTES) {
-      setError('That photo is too large. Try a smaller one.')
-      return
-    }
-
-    setError(null)
-    setDraft(null)
-    setReading(true)
-
-    try {
-      setPreview(dataUrl)
-
-      const result = await api.parseReceipt(dataUrl, hint || undefined)
-
-      setDraft(result.data)
-      onParsed(result.data)
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : 'The receipt could not be read. Try a clearer photo.',
-      )
-    } finally {
-      setReading(false)
-    }
-  }, [hint, onParsed])
 
   // The card is always rendered so the user can see whether the feature is
   // missing, broken, or simply not set up yet.

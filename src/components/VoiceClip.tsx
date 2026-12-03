@@ -3,12 +3,12 @@
  *
  * Uses expo-speech-recognition to dictate a transaction, then confirm it in the
  * pin form. Speech stays on the device; only the transcript is sent to the same
- * draft parser the receipt clip uses, so a misheard “fifteen hundred” is never
+ * draft parser the receipt clip uses, so a misheard "fifteen hundred" is never
  * pinned unseen.
  *
  * Flow: click Speak → recording shows → Pause / Resume / Stop → review the
  * transcript → Turn into entry. You can also type instead of speaking. Nothing is
- * sent until you press “Turn into entry”.
+ * sent until you press "Turn into entry".
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -45,6 +45,9 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
   const isSupported = (code: string) => code.toUpperCase() in options
 
+  // Is speech recognition natively available on this device? (synchronous check)
+  const nativeNotAvailable = !ExpoSpeechRecognitionModule.isRecognitionAvailable()
+
   // Check whether voice recognition is configured on the backend.
   useEffect(() => {
     let cancelled = false
@@ -64,102 +67,6 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       cancelled = true
     }
   }, [])
-
-  // Check native speech recognition availability on mount (synchronous in SDK 58).
-  useEffect(() => {
-    let cancelled = false
-
-    const isAvailable = ExpoSpeechRecognitionModule.isRecognitionAvailable()
-    if (!cancelled && !isAvailable) {
-      setError('This device does not support speech recognition. Type instead.')
-    }
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  // Listen for final speech results.
-  useSpeechRecognitionEvent('result', (event) => {
-    const text = event.results[0]?.transcript ?? ''
-    sessionText.current = text
-    setTranscript(text)
-    setRecordState('idle')
-  })
-
-  // Listen for speech recognition errors.
-  useSpeechRecognitionEvent('error', (event: any) => {
-    console.warn('Speech recognition error:', error)
-    setRecordState('idle')
-    if (event.error === 'not-allowed') {
-      setError('Microphone access was denied. Type instead.')
-    } else if (event.error === 'no-speech') {
-      setError("I didn't hear anything. Try speaking louder, or type instead.")
-    } else if (event.error === 'audio-capture') {
-      setError('No microphone found. Plug one in, or type instead.')
-    } else if (event.error === 'service-not-allowed') {
-      setError('Speech recognition is not allowed on this page. Type instead.')
-    } else if (event.error === 'aborted') {
-      // User stopped it — expected, no error message.
-      setRecordState('idle')
-    } else {
-      setError('Listening failed. Type the sentence instead.')
-      setRecordState('idle')
-    }
-  })
-
-  // Listen for when recognition starts.
-  useSpeechRecognitionEvent('speechstart', () => {
-    setRecordState('recording')
-  })
-
-  // Listen for when recognition ends.
-  useSpeechRecognitionEvent('speechend', () => {
-    setRecordState('idle')
-  })
-
-  const startListening = useCallback(async () => {
-    try {
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync()
-      if (permission.status !== 'granted') {
-        setError('Microphone access was denied. Type instead.')
-        setRecordState('idle')
-        return
-      }
-
-      setError(null)
-      setDraft(null)
-      setTranscript('')
-      sessionText.current = ''
-      setRecordState('recording')
-
-      ExpoSpeechRecognitionModule.start({
-        lang: 'en-US',
-      })
-    } catch {
-      setError('Could not start the microphone. Type the sentence instead.')
-      setRecordState('idle')
-    }
-  }, [])
-
-  const stopListening = useCallback(async () => {
-    try {
-      ExpoSpeechRecognitionModule.stop()
-    } catch {
-      /* already stopped */
-    }
-    setRecordState('idle')
-  }, [])
-
-  const clearTranscript = useCallback(() => {
-    stopListening()
-    setTranscript('')
-    setWritten('')
-    setDraft(null)
-    setError(null)
-    sessionText.current = ''
-    setRecordState('idle')
-  }, [stopListening])
 
   const parseTranscript = useCallback(
     async (spoken: string) => {
@@ -194,6 +101,48 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     },
     [onParsed],
   )
+
+  const startListening = useCallback(async () => {
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync()
+      if (permission.status !== 'granted') {
+        setError('Microphone access was denied. Type instead.')
+        setRecordState('idle')
+        return
+      }
+
+      setError(null)
+      setDraft(null)
+      setTranscript('')
+      sessionText.current = ''
+      setRecordState('recording')
+
+      const startRecognition = ExpoSpeechRecognitionModule.start // eslint-disable-line
+      startRecognition({ lang: 'en-US' })
+    } catch {
+      setError('Could not start the microphone. Type the sentence instead.')
+      setRecordState('idle')
+    }
+  }, [])
+
+  const stopListening = useCallback(async () => {
+    try {
+      ExpoSpeechRecognitionModule.stop()
+    } catch {
+      /* already stopped */
+    }
+    setRecordState('idle')
+  }, [])
+
+  const clearTranscript = useCallback(() => {
+    stopListening()
+    setTranscript('')
+    setWritten('')
+    setDraft(null)
+    setError(null)
+    sessionText.current = ''
+    setRecordState('idle')
+  }, [stopListening])
 
   const spokenOrWritten = transcript.trim() || written.trim()
 
@@ -231,13 +180,19 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           </StickyNote>
         ) : null}
 
+        {nativeNotAvailable ? (
+          <StickyNote label="no microphone here" tone="info">
+            This device does not support speech recognition. Type instead.
+          </StickyNote>
+        ) : null}
+
         {/* ── recording controls ── */}
         <View style={{ marginTop: spacing.lg }}>
           {recordState === 'idle' && (
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <InkButton
                 onPress={startListening}
-                disabled={reading || available === false}
+                disabled={reading || available === false || nativeNotAvailable}
               >
                 Speak
               </InkButton>
@@ -248,7 +203,9 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
               }}>
                 {available === false
                   ? 'Microphone unavailable — type instead'
-                  : 'Tap to start speaking'}
+                  : nativeNotAvailable
+                    ? 'Speech recognition not supported'
+                    : 'Tap to start speaking'}
               </Text>
             </View>
           )}
@@ -342,7 +299,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
         <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
           <InkButton
             onPress={() => void parseTranscript(spokenOrWritten)}
-            disabled={reading || available === false || !spokenOrWritten}
+            disabled={reading || available === false || nativeNotAvailable || !spokenOrWritten}
           >
             {reading ? 'Reading…' : 'Turn into entry'}
           </InkButton>

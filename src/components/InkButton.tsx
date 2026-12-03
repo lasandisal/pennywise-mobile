@@ -1,67 +1,23 @@
 /**
- * A ticket-stub button. Primary actions read "Pin it" or "Add to the ledger".
- * Mirrors the web app's InkButton.
+ * InkButton — ticket-stub styled button for primary actions.
  */
 
-import { StyleSheet, TouchableOpacity, type TouchableOpacityProps, Text } from 'react-native'
-import { colors, fonts } from '../theme/native'
+import { StyleSheet, TouchableOpacity, Text } from 'react-native'
+import { colors, fonts, spacing } from '../theme/native'
 
-type InkButtonProps = TouchableOpacityProps & {
+type InkButtonProps = {
+  children: React.ReactNode
+  onPress?: () => void
   variant?: 'primary' | 'quiet'
-  title?: string
+  disabled?: boolean
+  style?: any
 }
-
-const styles = StyleSheet.create({
-  base: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderRadius: 3,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    minHeight: 40,
-    gap: 6,
-    elevation: 2,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-  },
-  baseDisabled: {
-    opacity: 0.5,
-  },
-  primary: {
-    backgroundColor: colors.rust,
-    borderColor: colors.rustText,
-  },
-  primaryText: {
-    color: colors.cream,
-    fontFamily: fonts.systemBody,
-    fontSize: 13,
-    letterSpacing: 0.5,
-  },
-  quiet: {
-    backgroundColor: colors.cream,
-    borderColor: colors.ink,
-  },
-  quietText: {
-    color: colors.ink,
-    fontFamily: fonts.systemBody,
-    fontSize: 13,
-    letterSpacing: 0.5,
-  },
-  disabled: {
-    opacity: 0.5,
-  },
-})
 
 export function InkButton({
   children,
   onPress,
   variant = 'quiet',
   disabled = false,
-  title,
   style,
   ...props
 }: InkButtonProps) {
@@ -70,19 +26,23 @@ export function InkButton({
   return (
     <TouchableOpacity
       style={[
-        styles.base,
-        isPrimary ? styles.primary : styles.quiet,
-        disabled && styles.disabled,
+        {
+          backgroundColor: isPrimary ? colors.rust : colors.cream,
+          borderWidth: 1,
+          borderColor: isPrimary ? colors.rustText : colors.ink,
+          borderRadius: 2,
+          padding: spacing.md,
+          alignItems: 'center',
+          opacity: disabled ? 0.5 : 1,
+          elevation: disabled ? 0 : 2,
+        },
         style,
       ]}
       onPress={onPress}
       disabled={disabled}
-      accessibilityLabel={title}
       {...props}
     >
-      <Text
-        style={isPrimary ? styles.primaryText : styles.quietText}
-      >
+      <Text style={{ color: isPrimary ? colors.cream : colors.ink, fontSize: 14 }}>
         {children}
       </Text>
     </TouchableOpacity>
