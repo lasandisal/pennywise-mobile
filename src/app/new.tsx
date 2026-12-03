@@ -29,12 +29,21 @@ import { useMonth } from '@/context/MonthContext'
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
+  type ReceiptDraft,
   type TransactionType,
 } from '@/types'
-import { isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
+import { fromMinor, isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
 import { toDateInputValue, toTimeInputValue } from '@/utils/formatDate'
-import { InkButton, PaperCard, StickyNote } from '@/components'
+import { InkButton, PaperCard, ReceiptClip, StickyNote, VoiceClip } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
+
+type EntryMode = 'manual' | 'voice' | 'receipt'
+
+const ENTRY_MODES: { key: EntryMode; label: string; icon: string }[] = [
+  { key: 'manual', label: 'Type manually', icon: '✍' },
+  { key: 'voice', label: 'Speak', icon: '🎙' },
+  { key: 'receipt', label: 'Scan receipt', icon: '📷' },
+]
 
 const schema = z.object({
   type: z.enum(['income', 'expense']),
@@ -88,6 +97,8 @@ export default function NewEntryScreen() {
       ? toDateInputValue(now)
       : `${cursor.year}-${String(cursor.month).padStart(2, '0')}-01`)
 
+  const [mode, setMode] = useState<EntryMode>('manual')
+  const [draftBanner, setDraftBanner] = useState<ReceiptDraft | null>(null)
   const [type, setType] = useState<TransactionType>(initialType)
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(initialCurrency)
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory)
@@ -158,6 +169,48 @@ export default function NewEntryScreen() {
     setValue('category', defaultCategory)
   }
 
+  const applyDraft = (draft: ReceiptDraft) => {
+    const nextType: TransactionType = draft.type === 'income' ? 'income' : 'expense'
+    const validCategories: readonly string[] =
+      nextType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+    const matchedCategory =
+      validCategories.find(
+        (cat) => cat.toLowerCase() === draft.category.trim().toLowerCase(),
+      ) ?? 'Other'
+
+    const upperCurrency = draft.currency.toUpperCase()
+    const nextCurrency: CurrencyCode =
+      upperCurrency in options ? toCurrencyCode(upperCurrency) : display
+
+    const nextAmount =
+      draft.amount && draft.amount.trim() !== ''
+        ? draft.amount.trim()
+        : draft.amountMinor != null && draft.amountMinor > 0
+          ? String(fromMinor(draft.amountMinor))
+          : ''
+
+    const parsedDate = draft.date ? new Date(draft.date) : null
+    const hasValidDate = parsedDate !== null && !Number.isNaN(parsedDate.getTime())
+
+    setType(nextType)
+    setSelectedCurrency(nextCurrency)
+    setSelectedCategory(matchedCategory)
+    setSubmitError(null)
+
+    setValue('type', nextType, { shouldDirty: true })
+    setValue('amount', nextAmount, { shouldDirty: true })
+    setValue('currency', nextCurrency, { shouldDirty: true })
+    setValue('category', matchedCategory, { shouldDirty: true })
+    setValue('description', draft.note ?? draft.merchant ?? '', { shouldDirty: true })
+    if (hasValidDate && parsedDate) {
+      setValue('date', toDateInputValue(parsedDate), { shouldDirty: true })
+      setValue('time', toTimeInputValue(parsedDate), { shouldDirty: true })
+    }
+
+    setDraftBanner(draft)
+    setMode('manual')
+  }
+
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
   const currencyCodes = Object.keys(options) as CurrencyCode[]
 
@@ -171,7 +224,71 @@ export default function NewEntryScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl }}
       >
+        {!editId ? (
+          <PaperCard style={{ padding: spacing.md, gap: spacing.sm }}>
+            <Text
+              style={{
+                fontFamily: fonts.systemHand,
+                fontSize: 16,
+                color: colors.dustyText,
+              }}
+            >
+              Choose how to add it
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {ENTRY_MODES.map((item) => {
+                const active = mode === item.key
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => setMode(item.key)}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      borderWidth: 2,
+                      borderStyle: 'dashed',
+                      borderColor: active ? colors.rust : `${colors.ink}25`,
+                      backgroundColor: active ? `${colors.rust}1a` : `${colors.cream}60`,
+                      paddingVertical: 10,
+                      paddingHorizontal: 6,
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Text style={{ fontSize: 18 }}>{item.icon}</Text>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        textAlign: 'center',
+                        color: active ? colors.rustText : `${colors.inkSoft}b3`,
+                        fontFamily: fonts.systemBody,
+                      }}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </PaperCard>
+        ) : null}
+
+        {!editId && mode === 'voice' ? <VoiceClip onParsed={applyDraft} /> : null}
+        {!editId && mode === 'receipt' ? <ReceiptClip onParsed={applyDraft} /> : null}
+
+        {mode === 'manual' || editId ? (
         <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
+          {draftBanner ? (
+            <StickyNote
+              label={draftBanner.mocked ? 'demo draft filled in' : 'draft filled in'}
+              tone={draftBanner.confident ? 'info' : 'warn'}
+            >
+              {draftBanner.confident
+                ? 'Review the details below, then tap "Add to the ledger" to save.'
+                : 'The amount could not be read clearly — enter it below, then tap "Add to the ledger".'}
+            </StickyNote>
+          ) : null}
           {/* Type toggle */}
           <View style={{ marginBottom: spacing.xs }}>
             <Text
@@ -538,6 +655,7 @@ export default function NewEntryScreen() {
             </View>
           ) : null}
         </PaperCard>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   )

@@ -1,34 +1,41 @@
 /**
- * VoiceClip — native speech recognition for Pennywise.
+ * VoiceClip — native speech recognition + natural language entry for Pennywise.
  *
- * Uses expo-speech-recognition to dictate a transaction, then confirm it in the
- * pin form. Speech stays on the device; only the transcript is sent to the same
- * draft parser the receipt clip uses, so a misheard "fifteen hundred" is never
- * pinned unseen.
- *
- * Flow: click Speak → recording shows → Pause / Resume / Stop → review the
- * transcript → Turn into entry. You can also type instead of speaking. Nothing is
- * sent until you press "Turn into entry".
+ * Uses expo-speech-recognition when running in a development/production native build,
+ * and gracefully falls back to text input in Expo Go or devices without speech
+ * recognition so typing a natural sentence still works everywhere.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ScrollView,
-  StatusBar,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native'
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
+import { Text, TextInput, View } from 'react-native'
+import type {
+  ExpoSpeechRecognitionErrorEvent,
+  ExpoSpeechRecognitionResultEvent,
+} from 'expo-speech-recognition'
 
-import { ApiError, api } from '../api/client'
-import { useCurrency } from '../context/CurrencyContext'
-import type { ReceiptDraft } from '../types'
-import { InkButton, PaperCard, StickyNote } from './ui'
-import { colors, fonts, spacing } from '../theme/native'
+import { ApiError, api } from '@/api/client'
+import { useCurrency } from '@/context/CurrencyContext'
+import type { ReceiptDraft } from '@/types'
+import { InkButton } from './InkButton'
+import { PaperCard } from './PaperCard'
+import { StickyNote } from './StickyNote'
+import { colors, fonts, spacing } from '@/theme/native'
 
-type RecordState = 'idle' | 'recording' | 'paused'
+type RecordState = 'idle' | 'recording'
+type SpeechModule = typeof import('expo-speech-recognition')['ExpoSpeechRecognitionModule']
+
+function loadSpeechModule(): SpeechModule | null {
+  try {
+    // Lazy require avoids crashing Expo Go where the native module isn't bundled.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-speech-recognition') as typeof import('expo-speech-recognition')
+    return mod.ExpoSpeechRecognitionModule ?? null
+  } catch {
+    return null
+  }
+}
+
+const speechModule = loadSpeechModule()
 
 export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => void }) {
   const { display, options } = useCurrency()
@@ -37,7 +44,6 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   const [recordState, setRecordState] = useState<RecordState>('idle')
   const [reading, setReading] = useState(false)
   const [transcript, setTranscript] = useState('')
-  const [written, setWritten] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<ReceiptDraft | null>(null)
 
@@ -45,10 +51,15 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
   const isSupported = (code: string) => code.toUpperCase() in options
 
-  // Is speech recognition natively available on this device? (synchronous check)
-  const nativeNotAvailable = !ExpoSpeechRecognitionModule.isRecognitionAvailable()
+  let nativeAvailable = false
+  if (speechModule) {
+    try {
+      nativeAvailable = speechModule.isRecognitionAvailable()
+    } catch {
+      nativeAvailable = false
+    }
+  }
 
-  // Check whether voice recognition is configured on the backend.
   useEffect(() => {
     let cancelled = false
 
@@ -65,6 +76,54 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
     return () => {
       cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!speechModule) return
+
+    const startSub = speechModule.addListener('start', () => {
+      setRecordState('recording')
+    })
+
+    const endSub = speechModule.addListener('end', () => {
+      setRecordState('idle')
+    })
+
+    const resultSub = speechModule.addListener(
+      'result',
+      (event: ExpoSpeechRecognitionResultEvent) => {
+        const spoken = event.results[0]?.transcript ?? ''
+        const combined = [sessionText.current, spoken].filter(Boolean).join(' ').trim()
+        setTranscript(combined)
+        if (event.isFinal && spoken.trim()) {
+          sessionText.current = combined
+        }
+      },
+    )
+
+    const errorSub = speechModule.addListener(
+      'error',
+      (event: ExpoSpeechRecognitionErrorEvent) => {
+        setRecordState('idle')
+        if (event.error === 'no-speech') {
+          setError('No speech was detected. Try speaking again or type below.')
+        } else if (event.error !== 'aborted') {
+          setError(event.message || 'Could not capture speech. Type below instead.')
+        }
+      },
+    )
+
+    return () => {
+      startSub.remove()
+      endSub.remove()
+      resultSub.remove()
+      errorSub.remove()
+      try {
+        speechModule.abort()
+      } catch {
+        // Already inactive.
+      }
     }
   }, [])
 
@@ -103,33 +162,38 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   )
 
   const startListening = useCallback(async () => {
+    if (!speechModule || !nativeAvailable) {
+      setError(
+        'Microphone dictation requires a development build on a supported device. Type your sentence below instead.',
+      )
+      return
+    }
+
     try {
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync()
-      if (permission.status !== 'granted') {
-        setError('Microphone access was denied. Type instead.')
+      const permission = await speechModule.requestPermissionsAsync()
+      if (!permission.granted) {
+        setError('Microphone access was denied. Type your sentence below instead.')
         setRecordState('idle')
         return
       }
 
       setError(null)
       setDraft(null)
-      setTranscript('')
-      sessionText.current = ''
+      sessionText.current = transcript.trim()
       setRecordState('recording')
-
-      const startRecognition = ExpoSpeechRecognitionModule.start // eslint-disable-line
-      startRecognition({ lang: 'en-US' })
+      speechModule.start({ lang: 'en-US', interimResults: true })
     } catch {
-      setError('Could not start the microphone. Type the sentence instead.')
+      setError('Could not start the microphone. Type your sentence below instead.')
       setRecordState('idle')
     }
-  }, [])
+  }, [nativeAvailable, transcript])
 
-  const stopListening = useCallback(async () => {
+  const stopListening = useCallback(() => {
+    if (!speechModule) return
     try {
-      ExpoSpeechRecognitionModule.stop()
+      speechModule.stop()
     } catch {
-      /* already stopped */
+      // Already stopped.
     }
     setRecordState('idle')
   }, [])
@@ -137,41 +201,38 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   const clearTranscript = useCallback(() => {
     stopListening()
     setTranscript('')
-    setWritten('')
     setDraft(null)
     setError(null)
     sessionText.current = ''
-    setRecordState('idle')
   }, [stopListening])
 
-  const spokenOrWritten = transcript.trim() || written.trim()
+  const trimmedText = transcript.trim()
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.parchment }}
-      contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
-    >
-      <StatusBar barStyle="auto" />
-
-      <PaperCard
-        tilt={-0.4}
-        tape="rust"
-        tapePosition="top-left"
-        tapeLabel="wax seal"
-        style={{ padding: spacing.lg }}
-      >
-        <Text style={{
-          fontFamily: fonts.systemDisplay,
-          fontSize: 18,
-          fontWeight: 'bold',
-          color: colors.ink,
-        }}>
-          Speak it in
-        </Text>
-
-        <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
-          Say it naturally — “I spent 1,500 rupees on dinner last night”
-        </Text>
+    <View style={{ gap: spacing.md }}>
+      <PaperCard tilt={-0.3} style={{ padding: spacing.lg, gap: spacing.md }}>
+        <View>
+          <Text
+            style={{
+              fontFamily: fonts.systemDisplay,
+              fontSize: 18,
+              fontWeight: 'bold',
+              color: colors.ink,
+            }}
+          >
+            Speak it in
+          </Text>
+          <Text
+            style={{
+              marginTop: 4,
+              fontFamily: fonts.systemHand,
+              fontSize: 16,
+              color: colors.dustyText,
+            }}
+          >
+            Say it naturally — &ldquo;I spent 1,500 rupees on dinner last night&rdquo;
+          </Text>
+        </View>
 
         {mocked ? (
           <StickyNote label="demo mode" tone="warn">
@@ -180,130 +241,13 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           </StickyNote>
         ) : null}
 
-        {nativeNotAvailable ? (
-          <StickyNote label="no microphone here" tone="info">
-            This device does not support speech recognition. Type instead.
+        {!nativeAvailable ? (
+          <StickyNote label="microphone unavailable here" tone="info">
+            {speechModule
+              ? 'This device does not support speech recognition. Type your sentence below instead.'
+              : 'Live microphone dictation requires a development build (not Expo Go). Type your sentence below to try it now.'}
           </StickyNote>
         ) : null}
-
-        {/* ── recording controls ── */}
-        <View style={{ marginTop: spacing.lg }}>
-          {recordState === 'idle' && (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <InkButton
-                onPress={startListening}
-                disabled={reading || available === false || nativeNotAvailable}
-              >
-                Speak
-              </InkButton>
-              <Text style={{
-                fontSize: 12,
-                color: `${colors.inkSoft}b3`,
-                fontFamily: fonts.systemHand,
-              }}>
-                {available === false
-                  ? 'Microphone unavailable — type instead'
-                  : nativeNotAvailable
-                    ? 'Speech recognition not supported'
-                    : 'Tap to start speaking'}
-              </Text>
-            </View>
-          )}
-
-          {recordState === 'recording' && (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Text style={{
-                fontSize: 16,
-                color: colors.rustText,
-                fontFamily: fonts.systemHand,
-              }}>
-                ● recording…
-              </Text>
-              <InkButton onPress={stopListening} disabled={reading}>
-                Stop
-              </InkButton>
-            </View>
-          )}
-
-          {recordState === 'paused' && (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Text style={{ fontSize: 16, color: colors.inkSoft, fontFamily: fonts.systemHand }}>
-                Paused
-              </Text>
-              <InkButton onPress={startListening} disabled={reading}>
-                Resume
-              </InkButton>
-              <InkButton onPress={stopListening} disabled={reading}>
-                Stop
-              </InkButton>
-              <InkButton onPress={clearTranscript} disabled={reading}>
-                Clear
-              </InkButton>
-            </View>
-          )}
-        </View>
-
-        {/* ── transcript / write ── */}
-        <View style={{ marginTop: spacing.lg }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 14,
-            color: colors.dustyText,
-          }}>
-            What you said
-          </Text>
-          <TextInput
-            maxLength={1000}
-            value={transcript}
-            onChangeText={setTranscript}
-            placeholder="I spent 1,500 rupees on dinner last night"
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 14,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 100,
-              textAlignVertical: 'top',
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            editable={!reading}
-            multiline
-          />
-
-          <Text style={{ marginTop: spacing.sm, fontSize: 12, color: `${colors.inkSoft}b3`, fontFamily: fonts.systemHand }}>
-            Or type it instead:
-          </Text>
-          <TextInput
-            maxLength={1000}
-            value={written}
-            onChangeText={setWritten}
-            placeholder="Type the sentence…"
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 14,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 60,
-              textAlignVertical: 'top',
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            editable={!reading}
-            multiline
-          />
-        </View>
-
-        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
-          <InkButton
-            onPress={() => void parseTranscript(spokenOrWritten)}
-            disabled={reading || available === false || nativeNotAvailable || !spokenOrWritten}
-          >
-            {reading ? 'Reading…' : 'Turn into entry'}
-          </InkButton>
-        </View>
 
         {available === false ? (
           <StickyNote label="not set up yet" tone="warn">
@@ -312,20 +256,113 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           </StickyNote>
         ) : null}
 
+        {/* Recording controls */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+          {recordState === 'idle' ? (
+            <>
+              <InkButton
+                variant="primary"
+                onPress={() => void startListening()}
+                disabled={reading || available === false || !nativeAvailable}
+              >
+                Speak
+              </InkButton>
+              <Text
+                style={{
+                  fontSize: 13,
+                  color: `${colors.inkSoft}b3`,
+                  fontFamily: fonts.systemHand,
+                  flexShrink: 1,
+                }}
+              >
+                {nativeAvailable ? 'Tap to start speaking' : 'Use the text box below'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontSize: 16,
+                  color: colors.rustText,
+                  fontFamily: fonts.systemHand,
+                }}
+              >
+                ● listening…
+              </Text>
+              <InkButton onPress={stopListening} disabled={reading}>
+                Stop
+              </InkButton>
+            </>
+          )}
+        </View>
+
+        {/* Editable transcript / manual sentence box */}
+        <View>
+          <Text
+            style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 15,
+              color: colors.dustyText,
+            }}
+          >
+            What you said (or type it)
+          </Text>
+          <TextInput
+            maxLength={1000}
+            value={transcript}
+            onChangeText={(text) => {
+              sessionText.current = text
+              setTranscript(text)
+            }}
+            placeholder="I spent 1,500 rupees on dinner last night"
+            style={{
+              borderBottomWidth: 1.5,
+              borderColor: `${colors.ink}75`,
+              paddingVertical: 8,
+              fontSize: 14,
+              color: colors.ink,
+              fontFamily: fonts.systemBody,
+              minHeight: 88,
+              textAlignVertical: 'top',
+            }}
+            placeholderTextColor={`${colors.inkSoft}88`}
+            editable={!reading}
+            multiline
+          />
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <InkButton
+            variant="primary"
+            onPress={() => void parseTranscript(trimmedText)}
+            disabled={reading || available === false || !trimmedText}
+            style={{ flex: 1 }}
+          >
+            {reading ? 'Reading…' : 'Turn into entry'}
+          </InkButton>
+          {trimmedText ? (
+            <InkButton onPress={clearTranscript} disabled={reading}>
+              Clear
+            </InkButton>
+          ) : null}
+        </View>
+
         {error ? (
-          <StickyNote label="could not hear it" tone="warn">{error}</StickyNote>
+          <StickyNote label="could not hear it" tone="warn">
+            {error}
+          </StickyNote>
         ) : null}
 
         {draft && !isSupported(draft.currency) ? (
           <StickyNote label="currency not supported" tone="warn">
-            Pennywise cannot store {draft.currency} yet, so the form has been set to
+            Pennywise cannot store {draft.currency} yet, so the form has been set to{' '}
             {display}. Check the amount before pinning it.
           </StickyNote>
         ) : draft ? (
           <StickyNote label={draft.mocked ? 'demo reading' : 'heard you'} tone="info">
             {draft.mocked
               ? 'DEMO reading — check the form, then pin it.'
-              : 'Draft filled in beside — check it before pinning.'}
+              : 'Draft filled in — check it before pinning.'}
           </StickyNote>
         ) : null}
 
@@ -335,6 +372,6 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           </StickyNote>
         ) : null}
       </PaperCard>
-    </ScrollView>
+    </View>
   )
 }

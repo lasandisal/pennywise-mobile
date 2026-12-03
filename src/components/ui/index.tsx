@@ -1,5 +1,5 @@
 import { View, Text, TouchableOpacity } from 'react-native'
-import { colors, fonts, spacing } from '../../theme/native'
+import { colors, fonts } from '../../theme/native'
 
 type TapeColour = 'mustard' | 'dusty' | 'sage' | 'rust'
 
@@ -33,6 +33,22 @@ export function WashiTape({
 }: WashiTapeProps) {
   const placement = PLACEMENT[position]
 
+  const tapeChild =
+    typeof children === 'string' || typeof children === 'number' ? (
+      <Text
+        style={{
+          fontSize: 10,
+          color: colors.inkSoft,
+          fontFamily: fonts.systemHand,
+          textAlign: 'center',
+        }}
+      >
+        {children}
+      </Text>
+    ) : (
+      children
+    )
+
   return (
     <View
       style={[
@@ -49,7 +65,7 @@ export function WashiTape({
         },
       ]}
     >
-      {children}
+      {tapeChild}
     </View>
   )
 }
