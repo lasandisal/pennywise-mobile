@@ -51,16 +51,16 @@ const ACTIVITY_TONE: Record<ActivityEvent['type'], 'sage' | 'rust' | 'dusty'> = 
 }
 
 const ACTIVITY_ICON: Record<ActivityEvent['type'], string> = {
-  income: '↑',
-  expense: '↓',
-  vault_deposit: '↑',
-  vault_withdrawal: '↓',
-  vault_value_update: '◆',
-  transaction_edited: '✎',
-  transaction_deleted: '✖',
-  holding_created: '↑',
-  holding_edited: '✎',
-  holding_deleted: '✖',
+  income: '+',
+  expense: '−',
+  vault_deposit: '+',
+  vault_withdrawal: '−',
+  vault_value_update: '',
+  transaction_edited: '',
+  transaction_deleted: '',
+  holding_created: '+',
+  holding_edited: '',
+  holding_deleted: '',
 }
 
 const TONE_COLOR: Record<'sage' | 'rust' | 'dusty', string> = {
