@@ -204,7 +204,7 @@ export const api = {
   parseReceipt: (dataUrl: string, hint?: string) =>
     request<{ data: ReceiptDraft }>('/receipts/parse', {
       method: 'POST',
-      body: { dataUrl, hint },
+      body: { image: dataUrl, hint },
     }),
   voiceStatus: () => request<{ data: { configured: boolean; mocked: boolean } }>('/voice/status'),
   parseVoice: (input: { transcript: string; asOf: string; locale: string }) =>
