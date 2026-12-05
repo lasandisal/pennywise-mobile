@@ -16,8 +16,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { Platform } from 'react-native'
 
-import { api, setToken, getToken, clearTokens } from '../api/client'
+import {
+  api,
+  setToken,
+  setRefreshToken,
+  getToken,
+  getRefreshToken,
+  clearTokens,
+} from '../api/client'
 import type { AuthUser } from '../types'
 
 export type LoginResult =
@@ -80,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const token = await getToken()
 
         if (!token) {
-          if (!cancelled) setToken(null)
+          if (!cancelled) await setToken(null)
           return
         }
 
@@ -97,10 +105,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled && (profile.id || profile._id)) {
           setUser(toAuthUser(profile))
         } else {
-          if (!cancelled) clearTokens()
+          if (!cancelled) await clearTokens()
         }
       } catch {
-        if (!cancelled) clearTokens()
+        if (!cancelled) await clearTokens()
       } finally {
         if (!cancelled) {
           setInitialising(false)
@@ -120,12 +128,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null)
 
     try {
-      const payload = unwrapData<{ token?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
+      const payload = unwrapData<{ token?: string; refreshToken?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
         await api.login(email, password),
       )
 
       if (payload.token) {
+        if (Platform.OS !== 'web' && !payload.refreshToken) {
+          throw new Error('The server did not provide a mobile refresh token. Update the backend deployment and try again.')
+        }
         await setToken(payload.token)
+        if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
         setUser(toAuthUser(payload.user))
       }
 
@@ -150,12 +162,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null)
 
       try {
-        const payload = unwrapData<{ token?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
+        const payload = unwrapData<{ token?: string; refreshToken?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
           await api.register(name, email, password),
         )
 
         if (payload.token) {
+          if (Platform.OS !== 'web' && !payload.refreshToken) {
+            throw new Error('The server did not provide a mobile refresh token. Update the backend deployment and try again.')
+          }
           await setToken(payload.token)
+          if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
           setUser(toAuthUser(payload.user))
         }
 
@@ -173,8 +189,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(() => {
-    void api.logout().catch(() => undefined)
-    clearTokens()
+    void (async () => {
+      const refreshToken = await getRefreshToken()
+      await clearTokens()
+      await api.logout(refreshToken).catch(() => undefined)
+    })()
     setUser(null)
     setError(null)
   }, [])

@@ -8,6 +8,7 @@
  */
 
 import { SecureStore } from '../utils/secureStore'
+import { Platform } from 'react-native'
 import type {
   ActivityEvent,
   CreateTransactionInput,
@@ -30,28 +31,94 @@ const BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   'https://pennywise-backend.vercel.app/api'
 
+const isMobileClient = Platform.OS !== 'web'
+let refreshInFlight: Promise<string | null> | null = null
+
+async function refreshMobileSession(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = await SecureStore.getRefreshToken()
+      if (!refreshToken) return null
+
+      let payload: { data?: { token?: string; refreshToken?: string } }
+      try {
+        payload = await api.refresh(refreshToken)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          await clearTokens()
+        }
+        throw error
+      }
+
+      const accessToken = payload.data?.token
+      const rotatedRefreshToken = payload.data?.refreshToken
+      if (!accessToken || !rotatedRefreshToken) {
+        throw new ApiError('Token refresh response is missing tokens')
+      }
+
+      await Promise.all([
+        SecureStore.setAccessToken(accessToken),
+        SecureStore.setRefreshToken(rotatedRefreshToken),
+      ])
+      return accessToken
+    })().finally(() => {
+      refreshInFlight = null
+    })
+  }
+
+  return refreshInFlight
+}
+
 async function request<T = unknown>(
   path: string,
-  { method = 'GET', body, token }: { method?: string; body?: unknown; token?: string } = {},
+  {
+    method = 'GET',
+    body,
+    token,
+    auth = true,
+    mobileClient = false,
+    retryOnUnauthorized = true,
+  }: {
+    method?: string
+    body?: unknown
+    token?: string
+    auth?: boolean
+    mobileClient?: boolean
+    retryOnUnauthorized?: boolean
+  } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   }
 
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  } else {
-    const stored = await SecureStore.getItem('accessToken')
-    if (stored) {
-      headers.Authorization = `Bearer ${stored}`
-    }
+  if (mobileClient && isMobileClient) {
+    headers['x-client'] = 'mobile'
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  })
+  const accessToken = auth
+    ? token ?? (await SecureStore.getAccessToken())
+    : null
+  const send = (bearerToken: string | null) => {
+    const requestHeaders = { ...headers }
+    if (bearerToken) requestHeaders.Authorization = `Bearer ${bearerToken}`
+
+    return fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: requestHeaders,
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  }
+
+  let response = await send(accessToken)
+
+  if (response.status === 401 && retryOnUnauthorized && isMobileClient) {
+    const renewedAccessToken = await refreshMobileSession()
+    if (renewedAccessToken) {
+      response = await send(renewedAccessToken)
+    } else {
+      await clearTokens()
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T
@@ -72,16 +139,37 @@ async function request<T = unknown>(
 export const api = {
   me: () => request<{ user: { _id: string; name: string; email: string; role: string } }>('/auth/me'),
   login: (email: string, password: string) =>
-    request<{ token: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/login', {
+    request<{ token: string; refreshToken?: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/login', {
       method: 'POST',
       body: { email, password },
+      auth: false,
+      mobileClient: true,
+      retryOnUnauthorized: false,
     }),
   register: (name: string, email: string, password: string) =>
-    request<{ token: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/register', {
+    request<{ token: string; refreshToken?: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/register', {
       method: 'POST',
       body: { name, email, password },
+      auth: false,
+      mobileClient: true,
+      retryOnUnauthorized: false,
     }),
-  logout: () => request('/auth/logout', { method: 'POST' }),
+  refresh: (refreshToken: string) =>
+    request<{ data?: { token?: string; refreshToken?: string } }>('/auth/refresh', {
+      method: 'POST',
+      body: { refreshToken },
+      auth: false,
+      mobileClient: true,
+      retryOnUnauthorized: false,
+    }),
+  logout: (refreshToken?: string | null) =>
+    request('/auth/logout', {
+      method: 'POST',
+      body: refreshToken ? { refreshToken } : undefined,
+      auth: false,
+      mobileClient: true,
+      retryOnUnauthorized: false,
+    }),
   transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string; q?: string }) => {
     const search = new URLSearchParams()
     if (params?.page) search.set('page', String(params.page))
@@ -146,19 +234,29 @@ export const api = {
     }),
 }
 
-export function setToken(token: string | null) {
+export async function setToken(token: string | null) {
   if (token) {
-    void SecureStore.setItem('accessToken', token)
+    await SecureStore.setAccessToken(token)
   } else {
-    void SecureStore.deleteItem('accessToken')
+    await SecureStore.deleteAccessToken()
   }
 }
 
 export function getToken() {
-  return SecureStore.getItem('accessToken')
+  return SecureStore.getAccessToken()
 }
 
-export function clearTokens() {
-  void SecureStore.deleteItem('accessToken')
-  void SecureStore.deleteItem('refreshToken')
+export async function setRefreshToken(token: string) {
+  await SecureStore.setRefreshToken(token)
+}
+
+export function getRefreshToken() {
+  return SecureStore.getRefreshToken()
+}
+
+export async function clearTokens() {
+  await Promise.all([
+    SecureStore.deleteAccessToken(),
+    SecureStore.deleteRefreshToken(),
+  ])
 }
