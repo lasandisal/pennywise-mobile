@@ -21,7 +21,11 @@ import type {
 } from '../types'
 
 export class ApiError extends Error {
-  constructor(message: string, public status?: number) {
+  constructor(
+    message: string,
+    public status?: number,
+    public requestId?: string,
+  ) {
     super(message)
     this.name = 'ApiError'
   }
@@ -130,7 +134,13 @@ async function request<T = unknown>(
   }
 
   if (!response.ok) {
-    throw new ApiError(payload.message || `Request failed (${response.status})`, response.status)
+    throw new ApiError(
+      payload.message || `Request failed (${response.status})`,
+      response.status,
+      response.headers.get('x-vercel-id') ??
+        response.headers.get('x-request-id') ??
+        undefined,
+    )
   }
 
   return payload as T

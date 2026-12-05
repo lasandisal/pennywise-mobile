@@ -46,6 +46,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const logFailure = (stage: string, caught: unknown) => {
     console.error(`[Pennywise][receipt] ${stage} failed`, {
       status: caught instanceof ApiError ? caught.status : undefined,
+      requestId: caught instanceof ApiError ? caught.requestId : undefined,
+      errorName: caught instanceof Error ? caught.name : undefined,
       message: caught instanceof Error ? caught.message : String(caught),
     })
   }
@@ -59,6 +61,10 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         if (cancelled) return
         setAvailable(response.data.configured)
         setMocked(Boolean(response.data.mocked))
+        console.info('[Pennywise][receipt] service status loaded', {
+          configured: response.data.configured,
+          mocked: Boolean(response.data.mocked),
+        })
       })
       .catch((caught: unknown) => {
         logFailure('status check', caught)
@@ -79,9 +85,18 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
 
   /** Shared handler: validate size, show preview, send to backend parser. */
   const processImage = useCallback(
-    async (dataUrl: string) => {
+    async (dataUrl: string, source: 'camera' | 'gallery') => {
       const fileSize = (dataUrl.length * 3) / 4
+      console.info('[Pennywise][receipt] image ready for validation', {
+        source,
+        approximateImageBytes: Math.round(fileSize),
+      })
       if (fileSize > MAX_IMAGE_BYTES) {
+        console.error('[Pennywise][receipt] image rejected as too large', {
+          source,
+          approximateImageBytes: Math.round(fileSize),
+          maximumImageBytes: MAX_IMAGE_BYTES,
+        })
         setError('That photo is too large. Try a smaller one.')
         return
       }
@@ -90,29 +105,44 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
       setDraft(null)
       setReading(true)
 
+      let stage = 'prepare image'
       try {
         setPreview(dataUrl)
 
-        console.info('[Pennywise][receipt] parsing started', {
+        stage = 'backend parse'
+        const startedAt = Date.now()
+        console.info('[Pennywise][receipt] upload and parsing started', {
+          source,
           approximateImageBytes: Math.round(fileSize),
           hasHint: Boolean(hint.trim()),
         })
-        const startedAt = Date.now()
         const result = await api.parseReceipt(dataUrl, hint.trim() || undefined)
 
         console.info('[Pennywise][receipt] parsing completed', {
           durationMs: Date.now() - startedAt,
+          type: result.data.type,
+          category: result.data.category,
+          currency: result.data.currency,
           confident: result.data.confident,
           mocked: result.data.mocked,
         })
         setDraft(result.data)
+        stage = 'form handoff'
         onParsed(result.data)
+        console.info('[Pennywise][receipt] draft handed to entry form', {
+          type: result.data.type,
+          category: result.data.category,
+          currency: result.data.currency,
+          amountPresent: result.data.amountMinor !== null,
+        })
       } catch (caught) {
-        logFailure('parsing', caught)
+        logFailure(stage, caught)
         setError(
-          caught instanceof ApiError
-            ? caught.message
-            : 'The receipt could not be read. Try a clearer photo.',
+          stage === 'form handoff'
+            ? 'The receipt was read, but its details could not be filled into the entry form.'
+            : caught instanceof ApiError
+              ? caught.message
+              : 'The receipt could not be read. Try a clearer photo.',
         )
       } finally {
         setReading(false)
@@ -123,59 +153,102 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
 
   /** Pick an existing photo from the device gallery. */
   const pickFromGallery = useCallback(async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
-    if (!permissionResult.granted) {
-      setError('Photo library access is required to pick a receipt.')
-      return
+    console.info('[Pennywise][receipt] gallery picker opened')
+    try {
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
+      console.info('[Pennywise][receipt] gallery permission result', {
+        granted: permissionResult.granted,
+        status: permissionResult.status,
+      })
+      if (!permissionResult.granted) {
+        console.warn('[Pennywise][receipt] gallery permission denied')
+        setError('Photo library access is required to pick a receipt.')
+        return
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: false,
+        quality: 0.8,
+        base64: true,
+      })
+
+      if (result.canceled || !result.assets?.[0]) {
+        console.info('[Pennywise][receipt] gallery selection cancelled')
+        return
+      }
+
+      const asset = result.assets[0]
+      console.info('[Pennywise][receipt] gallery image selected', {
+        mimeType: asset.mimeType ?? 'image/jpeg',
+        reportedBytes: asset.fileSize ?? null,
+        width: asset.width,
+        height: asset.height,
+        hasBase64: Boolean(asset.base64),
+      })
+      if (!asset.base64) {
+        logFailure('gallery image conversion', new Error('Selected image contained no base64 data'))
+        setError('Could not read the selected image. Try another photo.')
+        return
+      }
+
+      const mime = asset.mimeType || 'image/jpeg'
+      await processImage(`data:${mime};base64,${asset.base64}`, 'gallery')
+    } catch (caught) {
+      logFailure('gallery selection', caught)
+      setError('Could not choose or read that photo. Try another one.')
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: false,
-      quality: 0.8,
-      base64: true,
-    })
-
-    if (result.canceled || !result.assets?.[0]) return
-
-    const asset = result.assets[0]
-    if (!asset.base64) {
-      setError('Could not read the selected image. Try another photo.')
-      return
-    }
-
-    const mime = asset.mimeType || 'image/jpeg'
-    await processImage(`data:${mime};base64,${asset.base64}`)
   }, [processImage])
 
   /** Capture a photo with the device camera (or request permission first). */
   const capturePhoto = useCallback(async () => {
-    if (!cameraPermission?.granted) {
-      const next = await requestCameraPermission()
-      if (!next.granted) {
-        setError('Camera permission is required to take a photo.')
-      }
-      return
-    }
-
-    if (!cameraReady || !cameraRef.current) {
-      setError('Camera is still warming up. Try again in a moment.')
-      return
-    }
-
+    console.info('[Pennywise][receipt] camera capture requested', {
+      permissionGranted: cameraPermission?.granted === true,
+      cameraReady,
+    })
     try {
+      if (!cameraPermission?.granted) {
+        const next = await requestCameraPermission()
+        console.info('[Pennywise][receipt] camera permission result', {
+          granted: next.granted,
+          status: next.status,
+          canAskAgain: next.canAskAgain,
+        })
+        if (!next.granted) {
+          console.warn('[Pennywise][receipt] camera permission denied')
+          setError('Camera permission is required to take a photo.')
+        }
+        return
+      }
+
+      if (!cameraReady || !cameraRef.current) {
+        console.warn('[Pennywise][receipt] camera is not ready', {
+          cameraReady,
+          cameraRefAvailable: Boolean(cameraRef.current),
+        })
+        setError('Camera is still warming up. Try again in a moment.')
+        return
+      }
+
+      console.info('[Pennywise][receipt] taking photo')
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.8,
         base64: true,
         skipProcessing: true,
       })
 
+      console.info('[Pennywise][receipt] camera photo captured', {
+        width: photo?.width,
+        height: photo?.height,
+        hasBase64: Boolean(photo?.base64),
+      })
       if (!photo?.base64) {
+        logFailure('camera image conversion', new Error('Captured photo contained no base64 data'))
         setError('Could not capture the photo. Try again.')
         return
       }
 
-      await processImage(`data:image/jpeg;base64,${photo.base64}`)
+      await processImage(`data:image/jpeg;base64,${photo.base64}`, 'camera')
     } catch (caught) {
       logFailure('camera capture', caught)
       setError('Could not capture the photo. Try again.')
@@ -244,7 +317,10 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
               facing="back"
               flash="off"
               mute
-              onCameraReady={() => setCameraReady(true)}
+              onCameraReady={() => {
+                console.info('[Pennywise][receipt] camera is ready')
+                setCameraReady(true)
+              }}
             />
           </View>
         ) : null}

@@ -17,13 +17,13 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 
-import { api } from '@/api/client'
+import { ApiError, api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
 import {
@@ -115,6 +115,8 @@ export default function NewEntryScreen() {
     handleSubmit,
     formState: { errors },
     setValue,
+    getValues,
+    reset,
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -138,16 +140,34 @@ export default function NewEntryScreen() {
         description: data.description?.trim() || undefined,
         date: new Date(`${data.date}T${data.time}`).toISOString(),
       }
+      console.info('[Pennywise][entry] save request started', {
+        operation: editId ? 'update' : 'create',
+        type: payload.type,
+        category: payload.category,
+        currency: payload.currency,
+        hasDescription: Boolean(payload.description),
+      })
       return editId
         ? api.updateTransaction(editId, payload)
         : api.createTransaction(payload)
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
+      console.info('[Pennywise][entry] save request completed', {
+        type: response.data.type,
+        category: response.data.category,
+        currency: response.data.currency,
+      })
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
       void queryClient.invalidateQueries({ queryKey: ['activity'] })
       router.back()
     },
     onError: (caught) => {
+      console.error('[Pennywise][entry] save request failed', {
+        status: caught instanceof ApiError ? caught.status : undefined,
+        requestId: caught instanceof ApiError ? caught.requestId : undefined,
+        errorName: caught instanceof Error ? caught.name : undefined,
+        message: caught instanceof Error ? caught.message : String(caught),
+      })
       setSubmitError(
         caught instanceof Error
           ? caught.message
@@ -159,6 +179,12 @@ export default function NewEntryScreen() {
   const onSubmit = (data: FormData) => {
     setSubmitError(null)
     saveMutation.mutate(data)
+  }
+
+  const onInvalid = (formErrors: FieldErrors<FormData>) => {
+    console.warn('[Pennywise][entry] form validation blocked save', {
+      fields: Object.keys(formErrors),
+    })
   }
 
   const switchType = (next: TransactionType) => {
@@ -192,20 +218,35 @@ export default function NewEntryScreen() {
     const parsedDate = draft.date ? new Date(draft.date) : null
     const hasValidDate = parsedDate !== null && !Number.isNaN(parsedDate.getTime())
 
+    console.info('[Pennywise][receipt] applying draft to entry form', {
+      parsedType: draft.type,
+      appliedType: nextType,
+      parsedCategory: draft.category,
+      appliedCategory: matchedCategory,
+      currency: nextCurrency,
+      amountPresent: Boolean(nextAmount),
+      datePresent: hasValidDate,
+    })
+
     setType(nextType)
     setSelectedCurrency(nextCurrency)
     setSelectedCategory(matchedCategory)
     setSubmitError(null)
 
-    setValue('type', nextType, { shouldDirty: true })
-    setValue('amount', nextAmount, { shouldDirty: true })
-    setValue('currency', nextCurrency, { shouldDirty: true })
-    setValue('category', matchedCategory, { shouldDirty: true })
-    setValue('description', draft.note ?? draft.merchant ?? '', { shouldDirty: true })
-    if (hasValidDate && parsedDate) {
-      setValue('date', toDateInputValue(parsedDate), { shouldDirty: true })
-      setValue('time', toTimeInputValue(parsedDate), { shouldDirty: true })
-    }
+    reset({
+      ...getValues(),
+      type: nextType,
+      amount: nextAmount,
+      currency: nextCurrency,
+      category: matchedCategory,
+      description: draft.note ?? draft.merchant ?? '',
+      ...(hasValidDate && parsedDate
+        ? {
+            date: toDateInputValue(parsedDate),
+            time: toTimeInputValue(parsedDate),
+          }
+        : {}),
+    })
 
     setDraftBanner(draft)
     setMode('manual')
@@ -628,7 +669,7 @@ export default function NewEntryScreen() {
           <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
             <InkButton
               variant="primary"
-              onPress={() => void handleSubmit(onSubmit)()}
+              onPress={() => void handleSubmit(onSubmit, onInvalid)()}
               disabled={saveMutation.isPending}
               style={{ flex: 1 }}
             >

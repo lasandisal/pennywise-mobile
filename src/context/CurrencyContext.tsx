@@ -21,7 +21,6 @@ import {
   FALLBACK_RATES,
   convertMinor,
   formatMinorAs,
-  formatMoney,
   toCurrencyCode,
   type CurrencyCode,
 } from '../utils/money'
@@ -54,13 +53,8 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<CurrencyContextValue>(() => {
-    const toBase = (minor: number, from?: string) =>
-      toCurrencyCode(from) === BASE_CURRENCY
-        ? minor
-        : convertMinor(minor, toCurrencyCode(from), BASE_CURRENCY, FALLBACK_RATES)
-
     const convert = (minor: number, from?: string) =>
-      convertMinor(toBase(minor, from), BASE_CURRENCY, display, FALLBACK_RATES)
+      convertMinor(minor, toCurrencyCode(from), display, FALLBACK_RATES)
 
     return {
       display,
@@ -69,7 +63,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       rates: FALLBACK_RATES,
       options: CURRENCIES,
       convert,
-      money: (minor, from) => formatMoney(toBase(minor, from), display, FALLBACK_RATES),
+      money: (minor, from) => formatMinorAs(convert(minor, from), display),
       format: (minor) => formatMinorAs(minor, display),
       formatValue: (major: number) =>
         `${CURRENCIES[display].symbol}${major.toFixed(2)}`,

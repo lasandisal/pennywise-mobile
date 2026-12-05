@@ -40,8 +40,11 @@ import {
   toTimeInputValue,
 } from '@/utils/formatDate'
 import { fromMinor } from '@/utils/money'
-import { distinctCategories } from '@/utils/stats'
-import type { Transaction } from '@/types'
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  type Transaction,
+} from '@/types'
 
 type TypeFilter = 'all' | 'income' | 'expense'
 
@@ -100,7 +103,17 @@ export default function TransactionsScreen() {
   })
 
   const entries = useMemo(() => data?.items ?? [], [data])
-  const categories = useMemo(() => distinctCategories(entries), [entries])
+  const categories = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...EXPENSE_CATEGORIES,
+          ...INCOME_CATEGORIES,
+          ...entries.map((entry) => entry.category),
+        ]),
+      ].sort((a, b) => a.localeCompare(b)),
+    [entries],
+  )
 
   const visible = useMemo(
     () =>
