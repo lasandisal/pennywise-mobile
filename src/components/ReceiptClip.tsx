@@ -43,6 +43,12 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const cameraRef = useRef<CameraView>(null)
 
   const isSupported = (code: string) => code.toUpperCase() in options
+  const logFailure = (stage: string, caught: unknown) => {
+    console.error(`[Pennywise][receipt] ${stage} failed`, {
+      status: caught instanceof ApiError ? caught.status : undefined,
+      message: caught instanceof Error ? caught.message : String(caught),
+    })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -54,7 +60,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         setAvailable(response.data.configured)
         setMocked(Boolean(response.data.mocked))
       })
-      .catch(() => {
+      .catch((caught: unknown) => {
+        logFailure('status check', caught)
         if (!cancelled) setAvailable(false)
       })
 
@@ -86,11 +93,22 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
       try {
         setPreview(dataUrl)
 
+        console.info('[Pennywise][receipt] parsing started', {
+          approximateImageBytes: Math.round(fileSize),
+          hasHint: Boolean(hint.trim()),
+        })
+        const startedAt = Date.now()
         const result = await api.parseReceipt(dataUrl, hint.trim() || undefined)
 
+        console.info('[Pennywise][receipt] parsing completed', {
+          durationMs: Date.now() - startedAt,
+          confident: result.data.confident,
+          mocked: result.data.mocked,
+        })
         setDraft(result.data)
         onParsed(result.data)
       } catch (caught) {
+        logFailure('parsing', caught)
         setError(
           caught instanceof ApiError
             ? caught.message
@@ -158,7 +176,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
       }
 
       await processImage(`data:image/jpeg;base64,${photo.base64}`)
-    } catch {
+    } catch (caught) {
+      logFailure('camera capture', caught)
       setError('Could not capture the photo. Try again.')
     }
   }, [cameraPermission?.granted, cameraReady, processImage, requestCameraPermission])

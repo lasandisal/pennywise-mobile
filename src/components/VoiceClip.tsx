@@ -50,6 +50,12 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   const sessionText = useRef('')
 
   const isSupported = (code: string) => code.toUpperCase() in options
+  const logFailure = (stage: string, caught: unknown) => {
+    console.error(`[Pennywise][voice] ${stage} failed`, {
+      status: caught instanceof ApiError ? caught.status : undefined,
+      message: caught instanceof Error ? caught.message : String(caught),
+    })
+  }
 
   let nativeAvailable = false
   if (speechModule) {
@@ -70,7 +76,8 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
         setAvailable(response.data.configured)
         setMocked(Boolean(response.data.mocked))
       })
-      .catch(() => {
+      .catch((caught: unknown) => {
+        logFailure('status check', caught)
         if (!cancelled) setAvailable(false)
       })
 
@@ -83,10 +90,12 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     if (!speechModule) return
 
     const startSub = speechModule.addListener('start', () => {
+      console.info('[Pennywise][voice] speech recognition started')
       setRecordState('recording')
     })
 
     const endSub = speechModule.addListener('end', () => {
+      console.info('[Pennywise][voice] speech recognition ended')
       setRecordState('idle')
     })
 
@@ -95,6 +104,11 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       (event: ExpoSpeechRecognitionResultEvent) => {
         const spoken = event.results[0]?.transcript ?? ''
         const combined = [sessionText.current, spoken].filter(Boolean).join(' ').trim()
+        if (event.isFinal) {
+          console.info('[Pennywise][voice] final speech result received', {
+            transcriptLength: spoken.trim().length,
+          })
+        }
         setTranscript(combined)
         if (event.isFinal && spoken.trim()) {
           sessionText.current = combined
@@ -105,6 +119,10 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     const errorSub = speechModule.addListener(
       'error',
       (event: ExpoSpeechRecognitionErrorEvent) => {
+        console.error('[Pennywise][voice] speech recognition error', {
+          code: event.error,
+          message: event.message,
+        })
         setRecordState('idle')
         if (event.error === 'no-speech') {
           setError('No speech was detected. Try speaking again or type below.')
@@ -140,15 +158,26 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       setReading(true)
 
       try {
+        console.info('[Pennywise][voice] parsing started', {
+          transcriptLength: trimmed.length,
+          locale: 'en-US',
+        })
+        const startedAt = Date.now()
         const result = await api.parseVoice({
           transcript: trimmed,
           asOf: new Date().toISOString(),
           locale: 'en-US',
         })
 
+        console.info('[Pennywise][voice] parsing completed', {
+          durationMs: Date.now() - startedAt,
+          confident: result.data.confident,
+          mocked: result.data.mocked,
+        })
         setDraft(result.data)
         onParsed(result.data)
       } catch (caught) {
+        logFailure('parsing', caught)
         setError(
           caught instanceof ApiError
             ? caught.message
@@ -163,6 +192,9 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
   const startListening = useCallback(async () => {
     if (!speechModule || !nativeAvailable) {
+      console.warn('[Pennywise][voice] speech recognition unavailable', {
+        moduleLoaded: Boolean(speechModule),
+      })
       setError(
         'Microphone dictation requires a development build on a supported device. Type your sentence below instead.',
       )
@@ -172,6 +204,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     try {
       const permission = await speechModule.requestPermissionsAsync()
       if (!permission.granted) {
+        console.warn('[Pennywise][voice] microphone permission denied')
         setError('Microphone access was denied. Type your sentence below instead.')
         setRecordState('idle')
         return
@@ -182,7 +215,8 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       sessionText.current = transcript.trim()
       setRecordState('recording')
       speechModule.start({ lang: 'en-US', interimResults: true })
-    } catch {
+    } catch (caught) {
+      logFailure('starting speech recognition', caught)
       setError('Could not start the microphone. Type your sentence below instead.')
       setRecordState('idle')
     }
