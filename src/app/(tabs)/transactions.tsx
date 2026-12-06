@@ -132,7 +132,8 @@ export default function TransactionsScreen() {
         )
         .sort(
           (a, b) =>
-            new Date(b.date).getTime() - new Date(a.date).getTime(),
+            new Date(b.date).getTime() - new Date(a.date).getTime() ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
         ),
     [entries, typeFilter, categoryFilter, searchText],
   )
@@ -252,7 +253,7 @@ export default function TransactionsScreen() {
               disabled={!!pendingDelete}
               style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
             >
-              Tear it out
+              Archive entry
             </InkButton>
           </View>
 
@@ -276,10 +277,10 @@ export default function TransactionsScreen() {
                   marginBottom: 4,
                 }}
               >
-                Tear this entry out?
+                Archive this entry?
               </Text>
               <Text style={{ fontSize: 12, color: colors.inkSoft, marginBottom: 8 }}>
-                {item.category} · {money(item.amountMinor, item.currency)} — this cannot be undone.
+                {item.category} · {money(item.amountMinor, item.currency)} — it will leave your active ledger and totals. You can’t restore it from the app.
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <InkButton
@@ -288,7 +289,7 @@ export default function TransactionsScreen() {
                   disabled={deleteMutation.isPending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
-                  {deleteMutation.isPending ? 'Removing…' : 'Yes, tear it out'}
+                  {deleteMutation.isPending ? 'Archiving…' : 'Archive entry'}
                 </InkButton>
                 <InkButton
                   onPress={() => setPendingDelete(null)}

@@ -85,7 +85,11 @@ export default function DashboardScreen() {
   const recent = useMemo(
     () =>
       [...entries]
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+            new Date(b.date).getTime() - new Date(a.date).getTime(),
+        )
         .slice(0, 5),
     [entries],
   )

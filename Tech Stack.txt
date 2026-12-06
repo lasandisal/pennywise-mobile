@@ -1,3 +1,5 @@
+OpenRouter Key - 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
+
 Layer	Choice	Why
 App framework	Expo (SDK 58) + TypeScript	Gives you EAS cloud builds, so you can make an APK without Android Studio. TypeScript matches your backend and web app.
 Navigation	Expo Router (stack + bottom tabs)	The brief requires stack or tab navigation. File-based routes make auth gating simple, because logged-out users only see the (auth) group.

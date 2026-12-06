@@ -84,7 +84,15 @@ export default function ActivityScreen() {
     enabled: !!user,
   })
 
-  const events: ActivityEvent[] = useMemo(() => data?.items ?? [], [data])
+  const events: ActivityEvent[] = useMemo(
+    () =>
+      [...(data?.items ?? [])].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+      ),
+    [data],
+  )
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
@@ -172,7 +180,7 @@ export default function ActivityScreen() {
                       marginTop: 4,
                     }}
                   >
-                    {item.description || 'Ledger event'} · {formatDateTime(item.occurredAt)}
+                    {item.description || 'Ledger event'} · {formatDateTime(item.createdAt)}
                   </Text>
                 </View>
                 {item.amountMinor !== undefined && item.currency ? (
