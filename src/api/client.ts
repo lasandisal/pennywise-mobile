@@ -192,8 +192,18 @@ export const api = {
     const suffix = search.toString() ? `?${search}` : ''
     return request<{ items: Transaction[]; pagination: Pagination }>(`/transactions${suffix}`)
   },
-  createTransaction: (input: CreateTransactionInput) =>
-    request<{ data: Transaction }>('/transactions', { method: 'POST', body: input }),
+  createTransaction: (
+    input: CreateTransactionInput,
+    duplicateCheck: {
+      dayStart: string
+      dayEnd: string
+      allowDuplicate: boolean
+    },
+  ) =>
+    request<{ data: Transaction }>('/transactions', {
+      method: 'POST',
+      body: { ...input, duplicateCheck },
+    }),
   updateTransaction: (id: string, input: UpdateTransactionInput) =>
     request<{ data: Transaction }>(`/transactions/${id}`, { method: 'PATCH', body: input }),
   deleteTransaction: (id: string) =>

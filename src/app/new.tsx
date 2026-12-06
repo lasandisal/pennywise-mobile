@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from 'react'
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -33,7 +34,12 @@ import {
   type TransactionType,
 } from '@/types'
 import { fromMinor, isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
-import { toDateInputValue, toTimeInputValue } from '@/utils/formatDate'
+import {
+  toDateInputValue,
+  toIsoDayEnd,
+  toIsoDayStart,
+  toTimeInputValue,
+} from '@/utils/formatDate'
 import { InkButton, PaperCard, ReceiptClip, StickyNote, VoiceClip } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -59,6 +65,7 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
+type SaveVariables = { data: FormData; allowDuplicate: boolean }
 
 function pickParam(val: string | string[] | undefined): string | undefined {
   return Array.isArray(val) ? val[0] : val
@@ -131,7 +138,7 @@ export default function NewEntryScreen() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: (data: FormData) => {
+    mutationFn: ({ data, allowDuplicate }: SaveVariables) => {
       const payload = {
         type: data.type,
         amountMinor: toMinor(Number(data.amount)),
@@ -149,7 +156,11 @@ export default function NewEntryScreen() {
       })
       return editId
         ? api.updateTransaction(editId, payload)
-        : api.createTransaction(payload)
+        : api.createTransaction(payload, {
+            dayStart: toIsoDayStart(new Date(`${data.date}T12:00:00`)),
+            dayEnd: toIsoDayEnd(new Date(`${data.date}T12:00:00`)),
+            allowDuplicate,
+          })
     },
     onSuccess: (response) => {
       console.info('[Pennywise][entry] save request completed', {
@@ -161,13 +172,29 @@ export default function NewEntryScreen() {
       void queryClient.invalidateQueries({ queryKey: ['activity'] })
       router.back()
     },
-    onError: (caught) => {
+    onError: (caught, variables) => {
       console.error('[Pennywise][entry] save request failed', {
         status: caught instanceof ApiError ? caught.status : undefined,
         requestId: caught instanceof ApiError ? caught.requestId : undefined,
         errorName: caught instanceof Error ? caught.name : undefined,
         message: caught instanceof Error ? caught.message : String(caught),
       })
+      if (
+        !editId &&
+        !variables.allowDuplicate &&
+        caught instanceof ApiError &&
+        caught.status === 409
+      ) {
+        Alert.alert('Possible duplicate entry', caught.message, [
+          { text: 'Keep editing', style: 'cancel' },
+          {
+            text: 'Add anyway',
+            onPress: () =>
+              saveMutation.mutate({ ...variables, allowDuplicate: true }),
+          },
+        ])
+        return
+      }
       setSubmitError(
         caught instanceof Error
           ? caught.message
@@ -178,7 +205,7 @@ export default function NewEntryScreen() {
 
   const onSubmit = (data: FormData) => {
     setSubmitError(null)
-    saveMutation.mutate(data)
+    saveMutation.mutate({ data, allowDuplicate: false })
   }
 
   const onInvalid = (formErrors: FieldErrors<FormData>) => {

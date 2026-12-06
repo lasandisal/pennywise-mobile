@@ -1,3 +1,13 @@
+todo
+
+Prepare a square 1024×1024 PNG.
+Replace icon.png for the general app icon.
+For Android’s adaptive icon, update the foreground, background, and monochrome images in assets/images.
+iOS has its own override pointing to assets/expo.icon; update that asset or point ios.icon in app.json to your new PNG.
+Rebuild and reinstall the app—the icon won’t change from a Metro refresh alone. Expo’s SDK 58 app-config docs cover the icon settings.
+
+===================================================================
+
 Phase 1: Foundation
 
 Step 1. Install the core libraries

@@ -85,12 +85,27 @@ export default function ActivityScreen() {
   })
 
   const events: ActivityEvent[] = useMemo(
-    () =>
-      [...(data?.items ?? [])].sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
-          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
-      ),
+    () => {
+      const seenTransactionCreations = new Set<string>()
+      return [...(data?.items ?? [])]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+            new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+        )
+        .filter((event) => {
+          if (
+            (event.type !== 'income' && event.type !== 'expense') ||
+            !event.transactionId
+          ) {
+            return true
+          }
+
+          if (seenTransactionCreations.has(event.transactionId)) return false
+          seenTransactionCreations.add(event.transactionId)
+          return true
+        })
+    },
     [data],
   )
 
