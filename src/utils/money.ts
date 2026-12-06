@@ -110,12 +110,12 @@ export function formatMoney(
 export function isValidAmount(value: string): boolean {
   const parsed = Number(value)
 
-  return (
-    value.trim() !== '' &&
-    Number.isFinite(parsed) &&
-    parsed > 0 &&
-    Number.isSafeInteger(toMinor(parsed))
-  )
+  if (value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0) {
+    return false
+  }
+
+  const minor = toMinor(parsed)
+  return Number.isSafeInteger(minor) && minor > 0
 }
 
 /**

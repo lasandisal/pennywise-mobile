@@ -214,6 +214,28 @@ export default function DashboardScreen() {
           />
         </View>
 
+        <TouchableOpacity
+          onPress={() => router.push('/vault')}
+          accessibilityRole="button"
+          accessibilityLabel="Open the Vault to manage holdings"
+          style={{
+            alignSelf: 'flex-start',
+            borderBottomWidth: 1.5,
+            borderBottomColor: colors.sageText,
+            paddingVertical: spacing.xs,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.systemBody,
+              fontSize: 14,
+              color: colors.sageText,
+            }}
+          >
+            Open the Vault · manage holdings
+          </Text>
+        </TouchableOpacity>
+
         {error ? (
           <StickyNote label="could not open the ledger" tone="warn">
             {error instanceof Error ? error.message : 'Unable to load entries right now.'}

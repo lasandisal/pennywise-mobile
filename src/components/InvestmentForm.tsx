@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import {
-  FlatList,
+  Platform,
   ScrollView,
   StatusBar,
   Text,
@@ -23,7 +24,8 @@ import {
   toMinor,
   type CurrencyCode,
 } from '../utils/money'
-import { InkButton, PaperCard } from './ui'
+import { ChoiceModal } from './ChoiceModal'
+import { InkButton, PaperCard, StickyNote } from './ui'
 import { colors, fonts, spacing } from '../theme/native'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
@@ -36,6 +38,7 @@ const KIND_LABEL: Record<InvestmentKind, string> = {
 interface InvestmentFormProps {
   editing?: Investment | null
   saving: boolean
+  error?: string | null
   onSubmit: (input: CreateInvestmentInput) => Promise<boolean>
   onCancelEdit?: () => void
 }
@@ -85,6 +88,7 @@ function isValidCurrent(value: string): boolean {
 export function InvestmentForm({
   editing,
   saving,
+  error,
   onSubmit,
   onCancelEdit,
 }: InvestmentFormProps) {
@@ -93,6 +97,8 @@ export function InvestmentForm({
     editing ? stateFromHolding(editing) : blankState(display),
   )
   const [touched, setTouched] = useState(false)
+  const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false)
+  const [openedAtPickerOpen, setOpenedAtPickerOpen] = useState(false)
 
   const amountError = touched && !isValidAmount(state.amount)
   const currentError = touched && !isValidCurrent(state.current)
@@ -269,7 +275,9 @@ export function InvestmentForm({
             In
           </Text>
           <TouchableOpacity
-            onPress={() => {}}
+            onPress={() => setCurrencyPickerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Currency, ${state.currency}`}
             style={{
               borderBottomWidth: 1.5,
               borderColor: `${colors.ink}75`,
@@ -281,8 +289,9 @@ export function InvestmentForm({
             }}
           >
             <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
-              {state.currency}
+              {state.currency} · {options[state.currency].name}
             </Text>
+            <Text style={{ fontSize: 14, color: colors.inkSoft }}>Change</Text>
           </TouchableOpacity>
         </View>
 
@@ -294,6 +303,9 @@ export function InvestmentForm({
             color: colors.dustyText,
           }}>
             What is it worth now? (optional)
+          </Text>
+          <Text style={{ fontSize: 12, lineHeight: 17, color: colors.inkSoft }}>
+            This value is manual; Pennywise does not fetch live market prices.
           </Text>
           <TextInput
             id="holding-current"
@@ -329,7 +341,9 @@ export function InvestmentForm({
             When did you open it?
           </Text>
           <TouchableOpacity
-            onPress={() => {}}
+            onPress={() => setOpenedAtPickerOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Opened date, ${state.openedAt}`}
             style={{
               borderBottomWidth: 1.5,
               borderColor: `${colors.ink}75`,
@@ -343,7 +357,34 @@ export function InvestmentForm({
             <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
               {state.openedAt}
             </Text>
+            <Text style={{ fontSize: 14, color: colors.inkSoft }}>Change</Text>
           </TouchableOpacity>
+          {openedAtPickerOpen ? (
+            <View style={{ marginTop: spacing.sm }}>
+              <DateTimePicker
+                value={new Date(`${state.openedAt}T12:00:00`)}
+                mode="date"
+                presentation={Platform.OS === 'android' ? 'dialog' : 'inline'}
+                accentColor={colors.sageText}
+                onValueChange={(_, selectedDate) => {
+                  setState((current) => ({
+                    ...current,
+                    openedAt: toDateInputValue(selectedDate),
+                  }))
+                  if (Platform.OS === 'android') setOpenedAtPickerOpen(false)
+                }}
+                onDismiss={() => setOpenedAtPickerOpen(false)}
+              />
+              {Platform.OS === 'ios' ? (
+                <InkButton
+                  onPress={() => setOpenedAtPickerOpen(false)}
+                  style={{ alignSelf: 'flex-end', marginTop: spacing.sm }}
+                >
+                  Done
+                </InkButton>
+              ) : null}
+            </View>
+          ) : null}
         </View>
 
         {/* Note */}
@@ -385,12 +426,34 @@ export function InvestmentForm({
           ) : null}
         </View>
 
+        {error ? (
+          <StickyNote label="could not save holding" tone="warn">
+            {error}
+          </StickyNote>
+        ) : null}
+
         {saving ? (
           <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
             Saving…
           </Text>
         ) : null}
       </PaperCard>
+      <ChoiceModal
+        visible={currencyPickerOpen}
+        title="Choose a currency"
+        items={Object.entries(options).map(([code, option]) => ({
+          value: code,
+          label: `${code} · ${option.name}`,
+        }))}
+        selectedValue={state.currency}
+        onSelect={(value) =>
+          setState((current) => ({
+            ...current,
+            currency: toCurrencyCode(value),
+          }))
+        }
+        onClose={() => setCurrencyPickerOpen(false)}
+      />
     </ScrollView>
   )
 }

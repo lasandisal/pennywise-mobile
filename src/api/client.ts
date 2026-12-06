@@ -12,11 +12,13 @@ import { Platform } from 'react-native'
 import type {
   ActivityEvent,
   CreateTransactionInput,
+  CreateInvestmentInput,
   Investment,
   Pagination,
   ReceiptDraft,
   Sticker,
   Transaction,
+  UpdateInvestmentInput,
   UpdateTransactionInput,
 } from '../types'
 
@@ -216,6 +218,31 @@ export const api = {
     return request<{ items: ActivityEvent[]; pagination: Pagination }>(`/activity${suffix}`)
   },
   investments: () => request<{ items: Investment[] }>('/investments'),
+  createInvestment: (input: CreateInvestmentInput) =>
+    request<{ data: Investment }>('/investments', {
+      method: 'POST',
+      body: input,
+    }),
+  updateInvestment: (id: string, input: UpdateInvestmentInput) =>
+    request<{ data: Investment }>(`/investments/${id}`, {
+      method: 'PATCH',
+      body: input,
+    }),
+  deleteInvestment: (id: string) =>
+    request<void>(`/investments/${id}`, { method: 'DELETE' }),
+  withdrawInvestment: (
+    id: string,
+    input: {
+      amountMinor: number
+      category: string
+      description?: string
+      date: string
+    },
+  ) =>
+    request<{ data: { investment: Investment; transaction: Transaction } }>(
+      `/investments/${id}/withdraw`,
+      { method: 'POST', body: input },
+    ),
   stickers: (timeZone?: string) => {
     const suffix = timeZone ? `?timeZone=${encodeURIComponent(timeZone)}` : ''
     return request<{ items: Sticker[] }>(`/stickers${suffix}`)
