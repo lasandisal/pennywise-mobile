@@ -182,7 +182,7 @@ export const api = {
       mobileClient: true,
       retryOnUnauthorized: false,
     }),
-  transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string; q?: string }) => {
+  transactions: (params?: { page?: number; limit?: number; type?: string; category?: string; from?: string; to?: string; q?: string; archived?: boolean }) => {
     const search = new URLSearchParams()
     if (params?.page) search.set('page', String(params.page))
     if (params?.limit) search.set('limit', String(params.limit))
@@ -191,6 +191,7 @@ export const api = {
     if (params?.from) search.set('from', params.from)
     if (params?.to) search.set('to', params.to)
     if (params?.q) search.set('q', params.q)
+    if (params?.archived) search.set('archived', 'true')
     const suffix = search.toString() ? `?${search}` : ''
     return request<{ items: Transaction[]; pagination: Pagination }>(`/transactions${suffix}`)
   },
@@ -210,6 +211,10 @@ export const api = {
     request<{ data: Transaction }>(`/transactions/${id}`, { method: 'PATCH', body: input }),
   deleteTransaction: (id: string) =>
     request<void>(`/transactions/${id}`, { method: 'DELETE' }),
+  restoreTransaction: (id: string) =>
+    request<{ data: Transaction }>(`/transactions/${id}/restore`, {
+      method: 'POST',
+    }),
   activity: (params?: { page?: number; limit?: number }) => {
     const search = new URLSearchParams()
     if (params?.page) search.set('page', String(params.page))

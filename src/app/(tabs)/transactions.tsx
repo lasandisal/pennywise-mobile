@@ -3,7 +3,7 @@
  * Mirrors the web app's TransactionList using FlatList and TanStack Query.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   Pressable,
@@ -14,7 +14,12 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
@@ -56,11 +61,15 @@ export default function TransactionsScreen() {
   const queryClient = useQueryClient()
 
   const [allTime, setAllTime] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [searchText, setSearchText] = useState('')
   const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null)
+  const [undoEntry, setUndoEntry] = useState<Transaction | null>(null)
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const { from, to } = useMemo(() => {
     const bounds = monthBounds(cursor.year, cursor.month)
@@ -70,39 +79,103 @@ export default function TransactionsScreen() {
     }
   }, [cursor.year, cursor.month])
 
-  const {
-    data,
-    isLoading,
-    isRefetching,
-    error,
-    refetch,
-  } = useQuery({
+  const activeTransactions = useQuery({
     queryKey: allTime
       ? ['transactions', 'all']
       : ['transactions', 'month', cursor.year, cursor.month],
-    queryFn: () =>
-      allTime
-        ? api.transactions({ limit: 100 })
-        : api.transactions({ from, to, limit: 100 }),
-    enabled: !!user,
+    queryFn: () => allTime
+      ? api.transactions({ limit: 100 })
+      : api.transactions({ from, to, limit: 100 }),
+    enabled: !!user && !showArchived,
   })
+  const archivedTransactions = useInfiniteQuery({
+    queryKey: ['transactions', 'archived'],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      api.transactions({ archived: true, page: pageParam, limit: 100 }),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.page < lastPage.pagination.totalPages
+        ? lastPage.pagination.page + 1
+        : undefined,
+    enabled: !!user && showArchived,
+  })
+  const isLoading = showArchived
+    ? archivedTransactions.isLoading
+    : activeTransactions.isLoading
+  const isRefetching = showArchived
+    ? archivedTransactions.isRefetching
+    : activeTransactions.isRefetching
+  const error = showArchived
+    ? archivedTransactions.error
+    : activeTransactions.error
+  const refetch = showArchived
+    ? archivedTransactions.refetch
+    : activeTransactions.refetch
+  const entries = useMemo(
+    () =>
+      showArchived
+        ? archivedTransactions.data?.pages.flatMap((page) => page.items) ?? []
+        : activeTransactions.data?.items ?? [],
+    [activeTransactions.data, archivedTransactions.data, showArchived],
+  )
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteTransaction(id),
-    onSuccess: () => {
+  const archiveMutation = useMutation({
+    mutationFn: ({ id }: { id: string; entry: Transaction }) =>
+      api.deleteTransaction(id),
+    onSuccess: async (_data, variables) => {
       setPendingDelete(null)
-      setDeleteError(null)
-      void queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      void queryClient.invalidateQueries({ queryKey: ['activity'] })
+      setActionError(null)
+      setRestoreNotice(null)
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+      setUndoEntry(variables.entry)
+      undoTimerRef.current = setTimeout(() => {
+        setUndoEntry((current) =>
+          current?._id === variables.entry._id ? null : current,
+        )
+        undoTimerRef.current = null
+      }, 8000)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+        queryClient.invalidateQueries({ queryKey: ['activity'] }),
+      ])
     },
     onError: (caught) => {
-      setDeleteError(
-        caught instanceof Error ? caught.message : 'Could not remove that entry.',
+      setActionError(
+        caught instanceof Error ? caught.message : 'Could not archive that entry.',
       )
     },
   })
 
-  const entries = useMemo(() => data?.items ?? [], [data])
+  const restoreMutation = useMutation({
+    mutationFn: ({ id }: { id: string; fromUndo: boolean }) =>
+      api.restoreTransaction(id),
+    onSuccess: async (_data, variables) => {
+      if (variables.fromUndo) {
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+        undoTimerRef.current = null
+        setUndoEntry(null)
+      }
+      setActionError(null)
+      setRestoreNotice('Entry restored to your active Ledger and totals.')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+        queryClient.invalidateQueries({ queryKey: ['activity'] }),
+      ])
+    },
+    onError: (caught) => {
+      setActionError(
+        caught instanceof Error ? caught.message : 'Could not restore that entry.',
+      )
+    },
+  })
+
+  useEffect(
+    () => () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    },
+    [],
+  )
+
   const categories = useMemo(
     () =>
       [
@@ -161,7 +234,8 @@ export default function TransactionsScreen() {
   const renderItem = useCallback(
     ({ item }: { item: Transaction }) => {
       const isIncome = item.type === 'income'
-      const confirming = pendingDelete?._id === item._id
+      const confirming = !showArchived && pendingDelete?._id === item._id
+      const actionPending = archiveMutation.isPending || restoreMutation.isPending
 
       return (
         <PaperCard
@@ -213,6 +287,11 @@ export default function TransactionsScreen() {
                 {formatDateTime(item.date)}
                 {item.currency !== 'USD' ? ` · stored ${item.currency}` : ''}
               </Text>
+              {showArchived && item.archivedAt ? (
+                <Text style={{ fontSize: 11, color: colors.rustText }}>
+                  Archived {formatDateTime(item.archivedAt)}
+                </Text>
+              ) : null}
             </View>
             <Text
               style={{
@@ -227,35 +306,60 @@ export default function TransactionsScreen() {
             </Text>
           </View>
 
-          <View
-            style={{
-              marginTop: 10,
-              flexDirection: 'row',
-              gap: 8,
-              borderTopWidth: 1,
-              borderColor: `${colors.ink}15`,
-              paddingTop: 8,
-            }}
-          >
-            <InkButton
-              onPress={() => openEdit(item)}
-              disabled={!!pendingDelete}
-              style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
-            >
-              Correct it
-            </InkButton>
-            <InkButton
-              variant="primary"
-              onPress={() => {
-                setDeleteError(null)
-                setPendingDelete(item)
+          {showArchived ? (
+            <View
+              style={{
+                marginTop: 10,
+                gap: spacing.sm,
+                borderTopWidth: 1,
+                borderColor: `${colors.ink}15`,
+                paddingTop: 8,
               }}
-              disabled={!!pendingDelete}
-              style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
             >
-              Archive entry
-            </InkButton>
-          </View>
+              <Text style={{ fontSize: 12, color: colors.inkSoft }}>
+                Restoring puts this entry back in your active Ledger and totals.
+              </Text>
+              <InkButton
+                variant="primary"
+                onPress={() =>
+                  restoreMutation.mutate({ id: item._id, fromUndo: false })
+                }
+                disabled={actionPending}
+              >
+                {restoreMutation.isPending ? 'Restoring…' : 'Restore entry'}
+              </InkButton>
+            </View>
+          ) : (
+            <View
+              style={{
+                marginTop: 10,
+                flexDirection: 'row',
+                gap: 8,
+                borderTopWidth: 1,
+                borderColor: `${colors.ink}15`,
+                paddingTop: 8,
+              }}
+            >
+              <InkButton
+                onPress={() => openEdit(item)}
+                disabled={!!pendingDelete || actionPending}
+                style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+              >
+                Correct it
+              </InkButton>
+              <InkButton
+                variant="primary"
+                onPress={() => {
+                  setActionError(null)
+                  setPendingDelete(item)
+                }}
+                disabled={!!pendingDelete || actionPending}
+                style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
+              >
+                Archive entry
+              </InkButton>
+            </View>
+          )}
 
           {confirming ? (
             <View
@@ -280,20 +384,22 @@ export default function TransactionsScreen() {
                 Archive this entry?
               </Text>
               <Text style={{ fontSize: 12, color: colors.inkSoft, marginBottom: 8 }}>
-                {item.category} · {money(item.amountMinor, item.currency)} — it will leave your active ledger and totals. You can’t restore it from the app.
+                {item.category} · {money(item.amountMinor, item.currency)} — it will leave your active Ledger and totals. You can restore it later from Archived.
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <InkButton
                   variant="primary"
-                  onPress={() => deleteMutation.mutate(item._id)}
-                  disabled={deleteMutation.isPending}
+                  onPress={() =>
+                    archiveMutation.mutate({ id: item._id, entry: item })
+                  }
+                  disabled={archiveMutation.isPending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
-                  {deleteMutation.isPending ? 'Archiving…' : 'Archive entry'}
+                  {archiveMutation.isPending ? 'Archiving…' : 'Archive entry'}
                 </InkButton>
                 <InkButton
                   onPress={() => setPendingDelete(null)}
-                  disabled={deleteMutation.isPending}
+                  disabled={archiveMutation.isPending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
                   Keep it
@@ -304,7 +410,14 @@ export default function TransactionsScreen() {
         </PaperCard>
       )
     },
-    [deleteMutation, money, openEdit, pendingDelete],
+    [
+      archiveMutation,
+      money,
+      openEdit,
+      pendingDelete,
+      restoreMutation,
+      showArchived,
+    ],
   )
 
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
@@ -326,17 +439,83 @@ export default function TransactionsScreen() {
             color: colors.ink,
           }}
         >
-          The Ledger
+          {showArchived ? 'Archived entries' : 'The Ledger'}
         </Text>
-        <InkButton variant="primary" onPress={() => router.push('/new')}>
-          + Pin entry
-        </InkButton>
+        {!showArchived ? (
+          <InkButton variant="primary" onPress={() => router.push('/new')}>
+            + Pin entry
+          </InkButton>
+        ) : (
+          <View style={{ width: 92 }} />
+        )}
       </View>
 
-      {!allTime ? (
+      <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: !showArchived }}
+          onPress={() => {
+            setShowArchived(false)
+            setPendingDelete(null)
+            setActionError(null)
+            setRestoreNotice(null)
+          }}
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: !showArchived ? colors.rust : `${colors.ink}30`,
+            backgroundColor: !showArchived ? `${colors.rust}1a` : colors.cream,
+            borderRadius: 2,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 15,
+              color: !showArchived ? colors.rustText : colors.inkSoft,
+            }}
+          >
+            Active Ledger
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: showArchived }}
+          onPress={() => {
+            setShowArchived(true)
+            setPendingDelete(null)
+            setActionError(null)
+            setRestoreNotice(null)
+          }}
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 6,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: showArchived ? colors.rust : `${colors.ink}30`,
+            backgroundColor: showArchived ? `${colors.rust}1a` : colors.cream,
+            borderRadius: 2,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: fonts.systemHand,
+              fontSize: 15,
+              color: showArchived ? colors.rustText : colors.inkSoft,
+            }}
+          >
+            Archived
+          </Text>
+        </Pressable>
+      </View>
+
+      {!showArchived && !allTime ? (
         <MonthStepper subtitle={`entries in ${monthTitle}`} />
       ) : null}
 
+      {!showArchived ? (
       <View style={{ flexDirection: 'row', gap: spacing.xs }}>
         <Pressable
           onPress={() => setAllTime(false)}
@@ -383,6 +562,7 @@ export default function TransactionsScreen() {
           </Text>
         </Pressable>
       </View>
+      ) : null}
 
       {error ? (
         <StickyNote label="could not open the ledger" tone="warn">
@@ -390,9 +570,15 @@ export default function TransactionsScreen() {
         </StickyNote>
       ) : null}
 
-      {deleteError ? (
-        <StickyNote label="it did not work" tone="warn">
-          {deleteError}
+      {actionError ? (
+        <StickyNote label="entry action failed" tone="warn">
+          {actionError}
+        </StickyNote>
+      ) : null}
+
+      {restoreNotice ? (
+        <StickyNote label="entry restored">
+          {restoreNotice}
         </StickyNote>
       ) : null}
 
@@ -507,7 +693,7 @@ export default function TransactionsScreen() {
   )
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
       <StatusBar barStyle="dark-content" />
 
       {isLoading ? (
@@ -527,18 +713,36 @@ export default function TransactionsScreen() {
               <EmptyState
                 message={
                   entries.length === 0
-                    ? allTime
-                      ? 'Nothing pinned yet.'
-                      : `Nothing pinned in ${monthTitle}.`
+                    ? showArchived
+                      ? 'No archived entries.'
+                      : allTime
+                        ? 'Nothing pinned yet.'
+                        : `Nothing pinned in ${monthTitle}.`
                     : 'No entries match those filters.'
                 }
                 caption={
                   entries.length === 0
-                    ? 'Flip to another month above or tap "+ Pin entry".'
+                    ? showArchived
+                      ? 'Entries you archive will appear here, ready to restore if needed.'
+                      : 'Flip to another month above or tap "+ Pin entry".'
                     : undefined
                 }
               />
             </PaperCard>
+          }
+          ListFooterComponent={
+            showArchived && archivedTransactions.hasNextPage ? (
+              <View style={{ alignItems: 'center', paddingTop: spacing.md }}>
+                <InkButton
+                  onPress={() => void archivedTransactions.fetchNextPage()}
+                  disabled={archivedTransactions.isFetchingNextPage}
+                >
+                  {archivedTransactions.isFetchingNextPage
+                    ? 'Loading older entries…'
+                    : 'Load older archived entries'}
+                </InkButton>
+              </View>
+            ) : undefined
           }
           refreshing={isRefetching}
           onRefresh={() => void refetch()}
@@ -549,6 +753,46 @@ export default function TransactionsScreen() {
           }}
         />
       )}
+      {undoEntry ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: spacing.lg,
+            right: spacing.lg,
+            bottom: spacing.md,
+          }}
+        >
+          <PaperCard style={{ padding: spacing.md }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
+                Entry archived. You can undo this for a few seconds.
+              </Text>
+              <InkButton
+                variant="primary"
+                onPress={() => {
+                  if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+                  undoTimerRef.current = null
+                  restoreMutation.mutate({
+                    id: undoEntry._id,
+                    fromUndo: true,
+                  })
+                }}
+                disabled={restoreMutation.isPending}
+              >
+                {restoreMutation.isPending ? 'Undoing…' : 'Undo'}
+              </InkButton>
+            </View>
+          </PaperCard>
+        </View>
+      ) : null}
     </SafeAreaView>
   )
 }

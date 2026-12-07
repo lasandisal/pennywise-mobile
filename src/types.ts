@@ -142,6 +142,7 @@ export type ActivityEventType =
   | 'vault_value_update'
   | 'transaction_edited'
   | 'transaction_deleted'
+  | 'transaction_restored'
   | 'holding_created'
   | 'holding_edited'
   | 'holding_deleted'
