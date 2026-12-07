@@ -39,6 +39,14 @@ const BASE_URL =
 
 const isMobileClient = Platform.OS !== 'web'
 let refreshInFlight: Promise<string | null> | null = null
+let sessionExpiredHandler: (() => void) | null = null
+
+export function setSessionExpiredHandler(handler: () => void) {
+  sessionExpiredHandler = handler
+  return () => {
+    if (sessionExpiredHandler === handler) sessionExpiredHandler = null
+  }
+}
 
 async function refreshMobileSession(): Promise<string | null> {
   if (!refreshInFlight) {
@@ -59,7 +67,7 @@ async function refreshMobileSession(): Promise<string | null> {
       const accessToken = payload.data?.token
       const rotatedRefreshToken = payload.data?.refreshToken
       if (!accessToken || !rotatedRefreshToken) {
-        throw new ApiError('Token refresh response is missing tokens')
+        throw new ApiError('Token refresh response is missing tokens', 401)
       }
 
       await Promise.all([
@@ -84,6 +92,8 @@ async function request<T = unknown>(
     auth = true,
     mobileClient = false,
     retryOnUnauthorized = true,
+    invalidateOnForbidden = false,
+    invalidateOnNotFound = false,
   }: {
     method?: string
     body?: unknown
@@ -91,6 +101,8 @@ async function request<T = unknown>(
     auth?: boolean
     mobileClient?: boolean
     retryOnUnauthorized?: boolean
+    invalidateOnForbidden?: boolean
+    invalidateOnNotFound?: boolean
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
@@ -117,13 +129,29 @@ async function request<T = unknown>(
 
   let response = await send(accessToken)
 
-  if (response.status === 401 && retryOnUnauthorized && isMobileClient) {
-    const renewedAccessToken = await refreshMobileSession()
-    if (renewedAccessToken) {
-      response = await send(renewedAccessToken)
-    } else {
-      await clearTokens()
+  if (auth && response.status === 401 && retryOnUnauthorized && isMobileClient) {
+    try {
+      const renewedAccessToken = await refreshMobileSession()
+      if (renewedAccessToken) {
+        response = await send(renewedAccessToken)
+      }
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        await clearTokens()
+        sessionExpiredHandler?.()
+      }
+      throw caught
     }
+  }
+
+  if (
+    auth &&
+    (response.status === 401 ||
+      (invalidateOnForbidden && response.status === 403) ||
+      (invalidateOnNotFound && response.status === 404))
+  ) {
+    await clearTokens()
+    sessionExpiredHandler?.()
   }
 
   if (response.status === 204) {
@@ -149,7 +177,11 @@ async function request<T = unknown>(
 }
 
 export const api = {
-  me: () => request<{ user: { _id: string; name: string; email: string; role: string } }>('/auth/me'),
+  me: () =>
+    request<{ user: { _id: string; name: string; email: string; role: string } }>(
+      '/auth/me',
+      { invalidateOnForbidden: true, invalidateOnNotFound: true },
+    ),
   login: (email: string, password: string) =>
     request<{ token: string; refreshToken?: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/login', {
       method: 'POST',
@@ -222,7 +254,10 @@ export const api = {
     const suffix = search.toString() ? `?${search}` : ''
     return request<{ items: ActivityEvent[]; pagination: Pagination }>(`/activity${suffix}`)
   },
-  investments: () => request<{ items: Investment[] }>('/investments'),
+  investments: (archived = false) =>
+    request<{ items: Investment[] }>(
+      archived ? '/investments?archived=true' : '/investments',
+    ),
   createInvestment: (input: CreateInvestmentInput) =>
     request<{ data: Investment }>('/investments', {
       method: 'POST',
@@ -235,6 +270,10 @@ export const api = {
     }),
   deleteInvestment: (id: string) =>
     request<void>(`/investments/${id}`, { method: 'DELETE' }),
+  restoreInvestment: (id: string) =>
+    request<{ data: Investment }>(`/investments/${id}/restore`, {
+      method: 'POST',
+    }),
   withdrawInvestment: (
     id: string,
     input: {
@@ -268,21 +307,29 @@ export const api = {
     request<{ message: string }>('/auth/forgot-password', {
       method: 'POST',
       body: { email },
+      auth: false,
+      retryOnUnauthorized: false,
     }),
   verifyEmail: (email: string, code: string) =>
     request<{ message: string }>('/auth/verify-email', {
       method: 'POST',
       body: { email, code },
+      auth: false,
+      retryOnUnauthorized: false,
     }),
   resendVerification: (email: string) =>
     request<{ message: string }>('/auth/resend-verification', {
       method: 'POST',
       body: { email },
+      auth: false,
+      retryOnUnauthorized: false,
     }),
   resetPassword: (email: string, code: string, password: string) =>
     request<{ message: string }>('/auth/reset-password', {
       method: 'POST',
       body: { email, code, password },
+      auth: false,
+      retryOnUnauthorized: false,
     }),
 }
 

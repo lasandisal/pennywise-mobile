@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Pressable,
   StatusBar,
   Text,
   TouchableOpacity,
@@ -33,13 +34,14 @@ export default function VaultScreen() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const [showArchived, setShowArchived] = useState(false)
   const [formMode, setFormMode] = useState<FormMode | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['investments'],
-    queryFn: api.investments,
+    queryKey: showArchived ? ['investments', 'archived'] : ['investments'],
+    queryFn: () => api.investments(showArchived),
     enabled: !!user,
   })
 
@@ -84,6 +86,17 @@ export default function VaultScreen() {
       setActionError(messageFromError(caught, 'Could not archive that holding.'))
     },
   })
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => api.restoreInvestment(id),
+    onSuccess: async () => {
+      await invalidateVaultViews()
+      setActionError(null)
+      setFeedback('Holding restored to your active Vault and totals.')
+    },
+    onError: (caught) => {
+      setActionError(messageFromError(caught, 'Could not restore that holding.'))
+    },
+  })
   const withdrawMutation = useMutation({
     mutationFn: ({
       id,
@@ -109,6 +122,7 @@ export default function VaultScreen() {
     createMutation.isPending ||
     updateMutation.isPending ||
     deleteMutation.isPending ||
+    restoreMutation.isPending ||
     withdrawMutation.isPending
 
   async function saveHolding(input: CreateInvestmentInput): Promise<boolean> {
@@ -205,9 +219,9 @@ export default function VaultScreen() {
               color: colors.ink,
             }}
           >
-            The Vault
+            {showArchived ? 'Archived holdings' : 'The Vault'}
           </Text>
-          {formMode ? (
+          {formMode || showArchived ? (
             <View style={{ width: 58 }} />
           ) : (
             <InkButton
@@ -224,6 +238,55 @@ export default function VaultScreen() {
             </InkButton>
           )}
         </View>
+        {!formMode ? (
+          <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: !showArchived }}
+              onPress={() => {
+                setShowArchived(false)
+                setActionError(null)
+                setFeedback(null)
+              }}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderWidth: 1.5,
+                borderStyle: 'dashed',
+                borderColor: !showArchived ? colors.rust : `${colors.ink}30`,
+                backgroundColor: !showArchived ? `${colors.rust}1a` : colors.cream,
+                borderRadius: 2,
+              }}
+            >
+              <Text style={{ fontFamily: fonts.systemHand, fontSize: 15, color: !showArchived ? colors.rustText : colors.inkSoft }}>
+                Active Vault
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Archived holdings and restore"
+              accessibilityState={{ selected: showArchived }}
+              onPress={() => {
+                setShowArchived(true)
+                setActionError(null)
+                setFeedback(null)
+              }}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderWidth: 1.5,
+                borderStyle: 'dashed',
+                borderColor: showArchived ? colors.rust : `${colors.ink}30`,
+                backgroundColor: showArchived ? `${colors.rust}1a` : colors.cream,
+                borderRadius: 2,
+              }}
+            >
+              <Text style={{ fontFamily: fonts.systemHand, fontSize: 15, color: showArchived ? colors.rustText : colors.inkSoft }}>
+                Archived · Restore
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       {error ? (
@@ -265,7 +328,9 @@ export default function VaultScreen() {
         />
       ) : (
         <VaultPage
+          key={showArchived ? 'archived' : 'active'}
           holdings={holdings}
+          archived={showArchived}
           loading={isLoading}
           loadFailed={!!error}
           saving={saving}
@@ -280,6 +345,11 @@ export default function VaultScreen() {
             setActionError(null)
             setFeedback(null)
             deleteMutation.mutate(holding._id)
+          }}
+          onRestore={(holding) => {
+            setActionError(null)
+            setFeedback(null)
+            restoreMutation.mutate(holding._id)
           }}
           onWithdraw={withdraw}
         />

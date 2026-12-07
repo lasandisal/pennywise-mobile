@@ -10,11 +10,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 
+import { SecureStore } from '../utils/secureStore'
 import {
   BASE_CURRENCY,
   CURRENCIES,
@@ -28,7 +30,7 @@ import {
 interface CurrencyContextValue {
   /** Every figure on screen is shown in this currency. */
   display: CurrencyCode
-  setDisplay: (code: CurrencyCode) => void
+  setDisplay: (code: CurrencyCode) => Promise<void>
   /** The currency stored figures are written in; conversion starts here. */
   base: CurrencyCode
   rates: Record<CurrencyCode, number>
@@ -44,11 +46,40 @@ interface CurrencyContextValue {
 }
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null)
+const DISPLAY_CURRENCY_KEY = 'pennywise.displayCurrency'
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const [display, setDisplayState] = useState<CurrencyCode>(BASE_CURRENCY)
+  const [ready, setReady] = useState(false)
 
-  const setDisplay = useCallback((code: CurrencyCode) => {
+  useEffect(() => {
+    let cancelled = false
+
+    async function restoreDisplayCurrency() {
+      try {
+        const saved = await SecureStore.getItem(DISPLAY_CURRENCY_KEY)
+        if (
+          !cancelled &&
+          saved &&
+          Object.prototype.hasOwnProperty.call(CURRENCIES, saved.toUpperCase())
+        ) {
+          setDisplayState(toCurrencyCode(saved))
+        }
+      } catch (caught) {
+        console.error('Could not load the saved display currency.', caught)
+      } finally {
+        if (!cancelled) setReady(true)
+      }
+    }
+
+    void restoreDisplayCurrency()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const setDisplay = useCallback(async (code: CurrencyCode) => {
+    await SecureStore.setItem(DISPLAY_CURRENCY_KEY, code)
     setDisplayState(code)
   }, [])
 
@@ -71,7 +102,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   }, [display, setDisplay])
 
   return (
-    <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>
+    <CurrencyContext.Provider value={value}>
+      {ready ? children : null}
+    </CurrencyContext.Provider>
   )
 }
 

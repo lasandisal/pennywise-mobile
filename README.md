@@ -39,6 +39,7 @@ App opens → RootLayout → SafeAreaProvider → QueryClientProvider
 - If a token exists, it calls `GET /api/auth/me` to validate the session.
 - If the session is valid, the user is signed in automatically and redirected to the **Today (Dashboard)** tab.
 - If no token exists or the session is expired, the user is shown the **Auth screens** (Login / Register).
+- If an authenticated request cannot refresh an expired token, the app clears the session and query cache and returns to Login.
 - While the session is being restored, a loading spinner is shown.
 
 ### 2. Authentication Flow
@@ -85,7 +86,8 @@ The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management scr
 - **Each entry row** shows: category stamp, income/expense label with direction (+/−), amount in your display currency, date/time, stored currency badge.
 - **Actions per entry:**
   - **Correct it** — Opens the entry in the New Entry screen pre-filled with existing values for editing.
-  - **Tear it out** — Deletes the entry (with a tear-out confirmation dialog).
+  - **Archive entry** — Removes the entry from active totals; use **Archived · Restore** to browse archived entries and restore one.
+- **Undo** — Briefly available after archiving an entry.
 - **Pull-to-refresh** to reload data.
 
 ### 5. Activity — Read-Only History
@@ -98,7 +100,8 @@ The Activity screen (`src/app/(tabs)/activity.tsx`) is a **read-only chronologic
 - **Vault withdrawal** — rust (−) — money taken out of a holding.
 - **Vault value update** — dusty — holding value changed.
 - **Transaction edited** — dusty (✎) — an entry was corrected.
-- **Transaction archived** — rust (✖) — an entry was deleted.
+- **Transaction archived** — rust (✖) — an entry left the active Ledger.
+- **Transaction restored** — dusty — an archived entry was restored.
 - **Holding created/edited/deleted** — investment vault events.
 
 **Key difference from Ledger:** You cannot edit or delete anything in Activity. It is an immutable audit trail — a "chronological trail of every change in your ledger."
@@ -128,7 +131,7 @@ The Charts screen (`src/app/(tabs)/charts.tsx`) shows visual summaries:
 
 The Settings screen (`src/app/(tabs)/settings.tsx`) has two cards:
 
-- **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). Changing display currency does **not** rewrite stored amounts — entries are converted on-the-fly for display only. Shows base currency and exchange rate.
+- **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved on the device and stays selected until changed. Changing display currency does **not** rewrite stored amounts — entries are converted on-the-fly for display only. Shows base currency and exchange rate.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** button signs you out, clears the stored token, but your entries remain in the database.
 
 ### 9. Receipt Scanning — "Read a receipt for me"
@@ -183,9 +186,13 @@ Every request automatically:
 | `/transactions` | GET | List transactions (with filters) |
 | `/transactions` | POST | Create a new transaction |
 | `/transactions/:id` | PATCH | Update an existing transaction |
-| `/transactions/:id` | DELETE | Delete a transaction |
+| `/transactions/:id` | DELETE | Archive a transaction |
+| `/transactions?archived=true` | GET | List archived transactions |
+| `/transactions/:id/restore` | POST | Restore an archived transaction |
 | `/activity` | GET | List activity events (read-only history) |
-| `/investments` | GET | List investment holdings |
+| `/investments` | GET | List active investment holdings |
+| `/investments?archived=true` | GET | List archived investment holdings |
+| `/investments/:id/restore` | POST | Restore an archived holding |
 | `/receipts/status` | GET | Check if OCR receipt parsing is configured |
 | `/receipts/parse` | POST | Parse a receipt photo into a draft entry |
 | `/voice/status` | GET | Check if voice dictation is configured |
@@ -268,7 +275,8 @@ This is a common point of confusion. Here is the distinction:
 | Forgot Password | `/(auth)/forgot-password` | Send reset code to email |
 | Reset Password | `/(auth)/reset-password` | Set new password with code |
 | **Dashboard** | `/(tabs)/index` | Month balance, figure cards, recent entries, + button |
-| **Ledger** | `/(tabs)/transactions` | All entries with filters, edit, delete |
+| **Ledger** | `/(tabs)/transactions` | Active and archived entries, filter, edit, restore |
+| **Vault** | `/vault` | Active holdings, archived holdings, and restore |
 | **Charts** | `/(tabs)/charts` | Pie/bar charts of income/expense by category |
 | **Activity** | `/(tabs)/activity` | Read-only chronological event history |
 | **Settings** | `/(tabs)/settings` | Display currency, user profile, sign out |

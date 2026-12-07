@@ -3,7 +3,7 @@
  * Mirrors the web app's SettingsPage.
  */
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import {
   ScrollView,
   View,
@@ -22,12 +22,23 @@ import type { CurrencyCode } from '@/utils/money'
 export default function SettingsScreen() {
   const { display, setDisplay, options, base, rates } = useCurrency()
   const { user, logout } = useAuth()
+  const [currencyError, setCurrencyError] = useState<string | null>(null)
+  const [savingCurrency, setSavingCurrency] = useState(false)
 
   const handleCurrencyPress = useCallback(
-    (code: CurrencyCode) => {
-      setDisplay(code)
+    async (code: CurrencyCode) => {
+      if (code === display) return
+      setCurrencyError(null)
+      setSavingCurrency(true)
+      try {
+        await setDisplay(code)
+      } catch {
+        setCurrencyError('Could not save your currency choice. Please try again.')
+      } finally {
+        setSavingCurrency(false)
+      }
     },
-    [setDisplay],
+    [display, setDisplay],
   )
 
   return (
@@ -73,7 +84,8 @@ export default function SettingsScreen() {
               return (
                 <TouchableOpacity
                   key={code}
-                  onPress={() => handleCurrencyPress(code)}
+                  onPress={() => void handleCurrencyPress(code)}
+                  disabled={savingCurrency}
                   style={{
                     flexGrow: 1,
                     flexBasis: '46%',
@@ -127,6 +139,12 @@ export default function SettingsScreen() {
               )
             })}
           </View>
+
+          {currencyError ? (
+            <StickyNote label="currency preference not saved" tone="warn">
+              {currencyError}
+            </StickyNote>
+          ) : null}
 
           <View style={{ marginTop: spacing.md }}>
             <StickyNote label="How this works" tone="info">

@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Platform } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 
 import {
   api,
@@ -25,6 +26,7 @@ import {
   getToken,
   getRefreshToken,
   clearTokens,
+  setSessionExpiredHandler,
 } from '../api/client'
 import type { AuthUser } from '../types'
 
@@ -75,10 +77,22 @@ function toAuthUser(user: {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [initialising, setInitialising] = useState(true)
   const [signingIn, setSigningIn] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const expireSession = useCallback(() => {
+    setUser(null)
+    setError('Your session expired. Please sign in again.')
+    queryClient.clear()
+  }, [queryClient])
+
+  useEffect(
+    () => setSessionExpiredHandler(expireSession),
+    [expireSession],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -196,7 +210,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
     setUser(null)
     setError(null)
-  }, [])
+    queryClient.clear()
+  }, [queryClient])
 
   const value = useMemo<AuthContextValue>(
     () => ({

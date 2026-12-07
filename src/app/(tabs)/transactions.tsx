@@ -506,7 +506,7 @@ export default function TransactionsScreen() {
               color: showArchived ? colors.rustText : colors.inkSoft,
             }}
           >
-            Archived
+            Archived · Restore
           </Text>
         </Pressable>
       </View>

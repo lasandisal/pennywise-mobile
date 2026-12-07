@@ -38,6 +38,7 @@ const KIND_LABEL: Record<InvestmentKind, string> = {
 
 interface VaultPageProps {
   holdings: Investment[]
+  archived: boolean
   loading: boolean
   loadFailed: boolean
   saving: boolean
@@ -45,6 +46,7 @@ interface VaultPageProps {
   onEdit: (holding: Investment) => void
   onCancelEdit: () => void
   onDelete: (holding: Investment) => void
+  onRestore: (holding: Investment) => void
   onWithdraw: (
     holding: Investment,
     input: {
@@ -58,6 +60,7 @@ interface VaultPageProps {
 
 export function VaultPage({
   holdings,
+  archived,
   loading,
   loadFailed,
   saving,
@@ -65,6 +68,7 @@ export function VaultPage({
   onEdit,
   onCancelEdit,
   onDelete,
+  onRestore,
   onWithdraw,
 }: VaultPageProps) {
   const { convert, money, format } = useCurrency()
@@ -144,17 +148,7 @@ export function VaultPage({
             fontSize: 16,
             color: colors.dustyText,
           }}>
-            Pressed into the vault
-          </Text>
-
-          <Text style={{
-            fontFamily: fonts.systemBody,
-            fontSize: 34,
-            fontWeight: '900',
-            color: colors.sageText,
-            marginTop: 4,
-          }}>
-            {format(totals.current)}
+            {archived ? 'Archived holdings' : 'Pressed into the vault'}
           </Text>
 
           <Text style={{
@@ -162,55 +156,71 @@ export function VaultPage({
             fontSize: 13,
             color: colors.inkSoft,
           }}>
-            What it is worth now · {holdings.length} {holdings.length === 1 ? 'holding' : 'holdings'}
+            {archived
+              ? 'Archived holdings are excluded from your active Vault totals.'
+              : `What it is worth now · ${holdings.length} ${holdings.length === 1 ? 'holding' : 'holdings'}`}
           </Text>
 
-          <View style={{
-            marginTop: spacing.lg,
-            borderTopWidth: 1,
-            borderColor: `${colors.ink}35`,
-            borderStyle: 'dashed',
-            paddingTop: spacing.lg,
-          }} />
+          {!archived ? (
+            <>
+              <Text style={{
+                fontFamily: fonts.systemBody,
+                fontSize: 34,
+                fontWeight: '900',
+                color: colors.sageText,
+                marginTop: 4,
+              }}>
+                {format(totals.current)}
+              </Text>
 
-          <View style={{ flexDirection: 'row', gap: spacing.md }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}>
-                Put in
-              </Text>
-              <Text style={{
-                fontFamily: fonts.systemBody,
-                fontSize: 20,
-                fontWeight: 'bold',
-                color: colors.ink,
-                marginTop: 4,
-              }}>
-                {format(totals.cost)}
-              </Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}>
-                {gainPositive ? 'Grown by' : 'Shrunken by'}
-              </Text>
-              <Text style={{
-                fontFamily: fonts.systemBody,
-                fontSize: 20,
-                fontWeight: 'bold',
-                color: gainPositive ? colors.sageText : colors.rustText,
-                marginTop: 4,
-              }}>
-                {format(Math.abs(totals.gain))}
-              </Text>
-            </View>
-          </View>
+              <View style={{
+                marginTop: spacing.lg,
+                borderTopWidth: 1,
+                borderColor: `${colors.ink}35`,
+                borderStyle: 'dashed',
+                paddingTop: spacing.lg,
+              }} />
+
+              <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{
+                    fontFamily: fonts.systemHand,
+                    fontSize: 16,
+                    color: colors.dustyText,
+                  }}>
+                    Put in
+                  </Text>
+                  <Text style={{
+                    fontFamily: fonts.systemBody,
+                    fontSize: 20,
+                    fontWeight: 'bold',
+                    color: colors.ink,
+                    marginTop: 4,
+                  }}>
+                    {format(totals.cost)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{
+                    fontFamily: fonts.systemHand,
+                    fontSize: 16,
+                    color: colors.dustyText,
+                  }}>
+                    {gainPositive ? 'Grown by' : 'Shrunken by'}
+                  </Text>
+                  <Text style={{
+                    fontFamily: fonts.systemBody,
+                    fontSize: 20,
+                    fontWeight: 'bold',
+                    color: gainPositive ? colors.sageText : colors.rustText,
+                    marginTop: 4,
+                  }}>
+                    {format(Math.abs(totals.gain))}
+                  </Text>
+                </View>
+              </View>
+            </>
+          ) : null}
         </PaperCard>
       }
       ListHeaderComponentStyle={{ marginBottom: spacing.lg }}
@@ -226,8 +236,12 @@ export function VaultPage({
             ) : (
               <PaperCard tilt={0.4} style={{ padding: spacing.md }}>
                 <EmptyState
-                  message="The vault is empty."
-                  caption="Press a savings pot, a fund or a stock into the margin."
+                  message={archived ? 'No archived holdings.' : 'The vault is empty.'}
+                  caption={
+                    archived
+                      ? 'Holdings you archive will appear here, ready to restore.'
+                      : 'Press a savings pot, a fund or a stock into the margin.'
+                  }
                 />
               </PaperCard>
             )}
@@ -265,6 +279,11 @@ export function VaultPage({
                     <Text style={{ marginTop: 2, fontSize: 11, color: `${colors.inkSoft}b3` }}>
                       Opened {formatShortDate(item.openedAt)}
                     </Text>
+                    {archived && item.archivedAt ? (
+                      <Text style={{ marginTop: 2, fontSize: 11, color: colors.rustText }}>
+                        Archived {formatShortDate(item.archivedAt)}
+                      </Text>
+                    ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={{
@@ -281,6 +300,20 @@ export function VaultPage({
                   </View>
                 </View>
 
+                {archived ? (
+                  <View style={{ marginTop: 10, gap: spacing.sm, borderTopWidth: 1, borderColor: `${colors.ink}15`, paddingTop: 8 }}>
+                    <Text style={{ fontSize: 12, color: colors.inkSoft }}>
+                      Restoring returns this holding to your active Vault and totals.
+                    </Text>
+                    <InkButton
+                      variant="primary"
+                      onPress={() => onRestore(item)}
+                      disabled={saving}
+                    >
+                      Restore holding
+                    </InkButton>
+                  </View>
+                ) : (
                 <View style={{ marginTop: 10, flexDirection: 'row', gap: 6 }}>
                   {editing ? (
                     <InkButton onPress={onCancelEdit} disabled={saving} style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}>
@@ -318,8 +351,9 @@ export function VaultPage({
                     Take money out
                   </InkButton>
                 </View>
+                )}
 
-                {isWithdrawing ? (
+                {!archived && isWithdrawing ? (
                   <View style={{ marginTop: 10, paddingTop: spacing.lg, borderTopWidth: 1, borderColor: `${colors.ink}25`, borderStyle: 'dashed' }}>
                     <Text style={{
                       fontFamily: fonts.systemHand,
@@ -495,13 +529,13 @@ export function VaultPage({
                   </View>
                 ) : null}
 
-                {pendingDelete?._id === item._id ? (
+                {!archived && pendingDelete?._id === item._id ? (
                   <View style={{ marginTop: 8, padding: 8, backgroundColor: `${colors.rust}10`, borderWidth: 1.5, borderColor: colors.rust, borderStyle: 'dashed', borderRadius: 2 }}>
                     <Text style={{ fontFamily: fonts.systemHand, fontSize: 18, color: colors.rustText, marginBottom: 4 }}>
                       Archive this holding?
                     </Text>
                     <Text style={{ fontSize: 11, color: colors.inkSoft, marginBottom: 8 }}>
-                      {item.name} · {money(item.currentMinor, item.currency)} will leave the active Vault and totals. The record remains archived, but the app has no restore option.
+                      {item.name} · {money(item.currentMinor, item.currency)} will leave the active Vault and totals. You can restore it later from Archived.
                     </Text>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
                       <InkButton
