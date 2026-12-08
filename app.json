@@ -37,9 +37,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#f4ecd8",
+          "image": "./assets/images/android-icon-foreground.png",
+          "imageWidth": 180
         }
       ],
       "expo-secure-store",
