@@ -1,6 +1,7 @@
 
 import { Fragment } from 'react'
 import {
+  Image,
   KeyboardAvoidingView,
   ScrollView,
   View,
@@ -91,6 +92,23 @@ export default function LoginScreen() {
                 marginBottom: isShortScreen ? spacing.lg : spacing.xxl,
               }}
             >
+              <Image
+                source={require('../../../assets/images/icon.png')}
+                accessibilityLabel="Pennywise piggy-bank app icon"
+                resizeMode="contain"
+                style={{
+                  width: 84,
+                  height: 84,
+                  borderRadius: 20,
+                  marginBottom: spacing.md,
+                  elevation: 5,
+                  shadowColor: colors.ink,
+                  shadowOffset: { width: 0, height: 3 },
+                  shadowOpacity: 0.2,
+                  shadowRadius: 6,
+                }}
+              />
+
               <Text
                 style={{
                   fontFamily: fonts.systemHand,

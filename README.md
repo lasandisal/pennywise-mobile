@@ -70,12 +70,12 @@ If a logged-in user tries to access `/login` or `/register`, they are redirected
 The dashboard (`src/app/(tabs)/index.tsx`) is the home screen. It shows:
 
 1. **Month selector** — `MonthStepper` lets you flip between months (previous / current / next).
-2. **Month balance card** — Shows the net balance for the selected month (income − expense), converted to your display currency.
+2. **All-time net card** — Shows income minus expenses across every active ledger entry, converted to your display currency. It is not a bank-account balance and excludes Vault holdings.
 3. **Four figure cards** (tea-stained paper slips):
-   - **Left over** — Net balance for the month (sage if positive, rust if negative).
+   - **Left over** — Net balance for the selected month (sage if positive, rust if negative).
    - **Money in** — Total income for the month (sage).
    - **Money out** — Total expenses for the month (rust).
-   - **The vault** — Current value of all investments/holdings (dusty).
+   - **The vault** — Current value of all active investments/holdings, independent of the selected month (dusty).
 4. **Recently pinned** — The 5 most recent entries for the selected month, each shown as a paper slip with category stamp, amount (sage = income, rust = expense), and date.
 5. **Floating "+" button** — Bottom-right. Opens the **New Entry** screen to pin a new transaction.
 

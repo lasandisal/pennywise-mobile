@@ -1,11 +1,11 @@
 /**
- * Today's Page — "the month at a glance".
+ * Today's Page — an all-time overview with month-by-month details.
  *
- * Uses the shared MonthContext so flipping to any month updates the balance,
- * income/expense cards, vault total, and recent entries together.
+ * The selected month drives the income/expense cards and recent entries;
+ * the all-time net and vault value stay account-wide.
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   RefreshControl,
   ScrollView,
@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
@@ -60,6 +60,44 @@ export default function DashboardScreen() {
     enabled: !!user,
   })
 
+  const {
+    data: allTimeData,
+    error: allTimeError,
+    fetchNextPage,
+    hasNextPage,
+    isError: isAllTimeError,
+    isFetching: isFetchingAllTime,
+    isFetchingNextPage,
+    refetch: refetchAllTime,
+  } = useInfiniteQuery({
+    queryKey: ['transactions', 'all-time-balance'],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      api.transactions({ page: pageParam, limit: 100 }),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.page < lastPage.pagination.totalPages
+        ? lastPage.pagination.page + 1
+        : undefined,
+    enabled: !!user,
+  })
+
+  useEffect(() => {
+    if (
+      hasNextPage &&
+      !isFetchingAllTime &&
+      !isFetchingNextPage &&
+      !isAllTimeError
+    ) {
+      void fetchNextPage()
+    }
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isAllTimeError,
+    isFetchingAllTime,
+    isFetchingNextPage,
+  ])
+
   const { data: vaultData } = useQuery({
     queryKey: ['investments'],
     queryFn: () => api.investments(),
@@ -73,6 +111,19 @@ export default function DashboardScreen() {
     () => summariseConverted(entries, convert),
     [entries, convert],
   )
+
+  const allTimeEntries = useMemo(
+    () => allTimeData?.pages.flatMap((page) => page.items) ?? [],
+    [allTimeData],
+  )
+
+  const allTimeSummary = useMemo(
+    () => summariseConverted(allTimeEntries, convert),
+    [allTimeEntries, convert],
+  )
+
+  const hasCompleteAllTimeTotal =
+    allTimeData !== undefined && !hasNextPage
 
   const vaultCurrent = useMemo(
     () =>
@@ -110,7 +161,10 @@ export default function DashboardScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={() => void refetch()}
+            onRefresh={() => {
+              void refetch()
+              void refetchAllTime()
+            }}
             tintColor={colors.rust}
           />
         }
@@ -133,7 +187,7 @@ export default function DashboardScreen() {
           tilt={-0.6}
           tape="mustard"
           tapePosition="top-right"
-          tapeLabel="balance"
+          tapeLabel="all time"
           style={{ padding: spacing.lg }}
         >
           <Text
@@ -143,7 +197,7 @@ export default function DashboardScreen() {
               color: colors.dustyText,
             }}
           >
-            The month at a glance
+            All-time net
           </Text>
 
           <Text
@@ -151,11 +205,19 @@ export default function DashboardScreen() {
               fontFamily: fonts.systemBody,
               fontSize: 34,
               fontWeight: '900',
-              color: isNegative ? colors.rustText : colors.sageText,
+              color: hasCompleteAllTimeTotal
+                ? allTimeSummary.balanceMinor < 0
+                  ? colors.rustText
+                  : colors.sageText
+                : colors.inkSoft,
               marginTop: 4,
             }}
           >
-            {format(summary.balanceMinor)}
+            {hasCompleteAllTimeTotal
+              ? format(allTimeSummary.balanceMinor)
+              : isAllTimeError
+                ? 'Unavailable'
+                : 'Loading…'}
           </Text>
 
           <Text
@@ -165,12 +227,13 @@ export default function DashboardScreen() {
               color: colors.inkSoft,
             }}
           >
-            {isNegative
-              ? '− spent more than came in this month'
-              : '+ left over this month'}
-            {' · '}
-            {summary.entryCount} {summary.entryCount === 1 ? 'entry' : 'entries'} in{' '}
-            {monthTitle}
+            {hasCompleteAllTimeTotal
+              ? `All active entries · income minus expenses · ${allTimeSummary.entryCount} ${
+                  allTimeSummary.entryCount === 1 ? 'entry' : 'entries'
+                } · vault excluded${isAllTimeError ? ' · saved total not refreshed' : ''}`
+              : isAllTimeError
+                ? 'Could not load every ledger page. Pull down to retry.'
+                : 'Loading all active ledger entries…'}
           </Text>
         </PaperCard>
 
@@ -208,7 +271,7 @@ export default function DashboardScreen() {
             tone="sage"
             tape="dusty"
             icon="✦"
-            direction="Pressed into holdings"
+            direction="Current value of all holdings"
             tilt={0.4}
           />
         </View>
@@ -238,6 +301,13 @@ export default function DashboardScreen() {
         {error ? (
           <StickyNote label="could not open the ledger" tone="warn">
             {error instanceof Error ? error.message : 'Unable to load entries right now.'}
+          </StickyNote>
+        ) : null}
+        {allTimeError ? (
+          <StickyNote label="could not refresh all-time total" tone="warn">
+            {allTimeError instanceof Error
+              ? allTimeError.message
+              : 'Unable to load every ledger page. Pull down to retry.'}
           </StickyNote>
         ) : null}
 
