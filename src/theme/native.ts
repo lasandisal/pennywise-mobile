@@ -22,6 +22,7 @@ export const colors = {
   rust: '#b5543a',     // expense
   rustText: '#9c4a32',
   offline: '#b9382d',
+  online: '#3f6b45',
   sage: '#7c8b6a',     // income
   sageText: '#5f6d50',
 

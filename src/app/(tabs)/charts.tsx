@@ -19,7 +19,7 @@ import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
-import { useOnline } from '@/hooks/useOnline'
+import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { EmptyState, MonthStepper, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import {
@@ -187,7 +187,7 @@ function CategoryBreakdownCard({
 
 export default function ChartsScreen() {
   const { user } = useAuth()
-  const isOnline = useOnline()
+  const { isBannerVisible } = useConnectionStatus()
   const { convert, display } = useCurrency()
   const { cursor } = useMonth()
 
@@ -241,7 +241,7 @@ export default function ChartsScreen() {
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
 
   return (
-    <SafeAreaView edges={isOnline ? ['top'] : []} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView edges={isBannerVisible ? [] : ['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{

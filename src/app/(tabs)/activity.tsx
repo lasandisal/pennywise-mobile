@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
-import { useOnline } from '@/hooks/useOnline'
+import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { EmptyState, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import { formatDateTime } from '@/utils/formatDate'
@@ -74,7 +74,7 @@ const TONE_COLOR: Record<'sage' | 'rust' | 'dusty', string> = {
 
 export default function ActivityScreen() {
   const { user } = useAuth()
-  const isOnline = useOnline()
+  const { isBannerVisible } = useConnectionStatus()
 
   const {
     data,
@@ -114,7 +114,7 @@ export default function ActivityScreen() {
   )
 
   return (
-    <SafeAreaView edges={isOnline ? ['top'] : []} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView edges={isBannerVisible ? [] : ['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: colors.inkSoft }}>

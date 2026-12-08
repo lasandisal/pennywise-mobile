@@ -24,6 +24,7 @@ import { useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
 import { useOnline } from '@/hooks/useOnline'
+import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
   restoreOptimisticDeletion,
   type QueuedDeleteVariables,
@@ -62,6 +63,7 @@ export default function TransactionsScreen() {
   const router = useRouter()
   const { user } = useAuth()
   const isOnline = useOnline()
+  const { isBannerVisible } = useConnectionStatus()
   const { money } = useCurrency()
   const { cursor } = useMonth()
   const queryClient = useQueryClient()
@@ -749,7 +751,7 @@ export default function TransactionsScreen() {
   )
 
   return (
-    <SafeAreaView edges={isOnline ? ['top', 'bottom'] : ['bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView edges={isBannerVisible ? ['bottom'] : ['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
 
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

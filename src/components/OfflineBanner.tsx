@@ -3,8 +3,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, fonts, spacing } from '@/theme/native'
 
-export function OfflineBanner() {
+export function OfflineBanner({
+  mode,
+}: {
+  mode: 'offline' | 'online'
+}) {
   const insets = useSafeAreaInsets()
+  const isOnline = mode === 'online'
 
   return (
     <View
@@ -13,7 +18,7 @@ export function OfflineBanner() {
         paddingHorizontal: spacing.md,
         paddingTop: insets.top + spacing.xs,
         paddingBottom: spacing.sm,
-        backgroundColor: colors.offline,
+        backgroundColor: isOnline ? colors.online : colors.offline,
       }}
     >
       <Text
@@ -24,7 +29,9 @@ export function OfflineBanner() {
           textAlign: 'center',
         }}
       >
-        You’re offline. Saved pages stay available; changes will sync when you reconnect.
+        {isOnline
+          ? 'You’re back online. Syncing your data.'
+          : 'You’re offline. Saved pages stay available; changes will sync when you reconnect.'}
       </Text>
     </View>
   )

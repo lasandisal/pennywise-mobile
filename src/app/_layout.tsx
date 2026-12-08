@@ -6,6 +6,7 @@
  */
 
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { useEffect } from 'react'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import {
@@ -18,7 +19,7 @@ import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
 import { colors } from '@/theme/native'
 import { OfflineBanner } from '@/components/OfflineBanner'
-import { useOnline } from '@/hooks/useOnline'
+import { ConnectionStatusProvider, useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
   persistOptions,
   queryClient,
@@ -28,12 +29,35 @@ import {
 function RootNavigator() {
   const { user, initialising } = useAuth()
   const isRestoringCache = useIsRestoring()
-  const isOnline = useOnline()
+  const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
+
+  useEffect(() => {
+    if (!justReconnected) return
+
+    const hasPendingTransactionWrites = queryClient
+      .getMutationCache()
+      .getAll()
+      .some(
+        (mutation) =>
+          mutation.options.mutationKey?.[0] === 'transactions' &&
+          mutation.state.status === 'pending',
+      )
+
+    void queryClient.invalidateQueries({ queryKey: ['investments'] })
+    if (!hasPendingTransactionWrites) {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+        queryClient.invalidateQueries({ queryKey: ['activity'] }),
+      ])
+    }
+  }, [justReconnected])
 
   return (
     <View style={styles.root}>
-      <StatusBar style={isOnline ? 'dark' : 'light'} />
-      {!isOnline ? <OfflineBanner /> : null}
+      <StatusBar style={isOnline && !justReconnected ? 'dark' : 'light'} />
+      {isBannerVisible ? (
+        <OfflineBanner mode={isOnline ? 'online' : 'offline'} />
+      ) : null}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />
@@ -76,7 +100,9 @@ export default function RootLayout() {
         <AuthProvider>
           <CurrencyProvider>
             <MonthProvider>
-              <RootNavigator />
+              <ConnectionStatusProvider>
+                <RootNavigator />
+              </ConnectionStatusProvider>
             </MonthProvider>
           </CurrencyProvider>
         </AuthProvider>
