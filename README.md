@@ -11,12 +11,14 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 ## 📖 Table of Contents
 
 - [Full App Workflow](#-full-app-workflow)
+- [Offline & Sync Workflow](#-offline--sync-workflow)
 - [How the Backend Connects to the UI](#-how-the-backend-connects-to-the-ui)
 - [Ledger vs Activity — What's the Difference?](#-ledger-vs-activity---whats-the-difference)
 - [Screens Overview](#-screens-overview)
 - [Tech Stack](#️-tech-stack)
 - [Project Structure](#-project-structure)
 - [Getting Started](#-getting-started)
+- [EAS Builds](#-eas-builds)
 - [Design Philosophy](#-design-philosophy)
 - [Storage & Authentication](#-storage--authentication)
 - [Development Commands](#-development)
@@ -31,12 +33,14 @@ Here is the complete end-to-end flow of how a user moves through Pennywise Mobil
 ### 1. App Launch & Session Restore
 
 ```
-App opens → RootLayout → SafeAreaProvider → QueryClientProvider
-    → AuthProvider → CurrencyProvider → MonthProvider → RootNavigator
+App opens → SafeAreaProvider → PersistQueryClientProvider
+    → AuthProvider → CurrencyProvider → MonthProvider
+    → ConnectionStatusProvider → RootNavigator
 ```
 
+- The persisted query cache is restored from AsyncStorage. The navigator waits for cache restoration and local session initialization before showing its screens.
 - `AuthProvider` restores the saved account profile and tokens from `expo-secure-store` without requiring a network request.
-- Authenticated requests refresh expired access tokens when possible. A rejected/invalid session clears the account and returns to Login; network errors do not sign the user out.
+- Authenticated requests refresh expired access tokens when possible. A rejected/invalid session clears the account and offline cache and returns to Login; network errors do not sign the user out.
 - If no saved session exists, the user is shown the **Auth screens** (Login / Register).
 - While the session is being restored, a loading spinner is shown.
 
@@ -48,11 +52,11 @@ Login / Register → API request → Backend validates → Access token returned
     → Redirected to Dashboard (tabs)
 ```
 
-**Login:** `POST /api/auth/login` — returns access token + user profile.  
-**Register:** `POST /api/auth/register` — creates account, triggers email verification OTP, returns access token if auto-verified.  
-**Forgot Password:** `POST /api/auth/forgot-password` — sends a 6-digit reset code to email.  
-**Verify Email:** `POST /api/auth/verify-email` — submits the 6-digit code to verify the account.  
-**Reset Password:** `POST /api/auth/reset-password` — uses the code + new password to reset.
+- **Login:** `POST /api/auth/login` — returns mobile tokens and the user profile.
+- **Register:** `POST /api/auth/register` — creates an account and starts the email-verification flow.
+- **Forgot Password:** `POST /api/auth/forgot-password` — sends a 6-digit reset code to email.
+- **Verify Email:** `POST /api/auth/verify-email` — submits the 6-digit code to verify the account.
+- **Reset Password:** `POST /api/auth/reset-password` — uses the code and new password to reset.
 
 **Auth gating:** The root `Stack` uses `Stack.Protected` guards:
 - `guard={!!user}` — only authenticated users can see `(tabs)` and `new` screens.
@@ -86,7 +90,7 @@ The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management scr
   - **Correct it** — Opens the entry in the New Entry screen pre-filled with existing values for editing.
   - **Archive entry** — Removes the entry from active totals; use **Archived · Restore** to browse archived entries and restore one.
 - **Undo** — Briefly available after archiving an entry.
-- **Offline** — Cached entries remain available; creates, edits, archives, restores, and undo actions are queued in order and marked while waiting to sync. The first page of archived entries is prefetched for offline restore; load more while online to cache older pages.
+- **Offline** — Cached entries remain available. Creates, edits, archives, restores, and undo actions update the UI immediately and are queued in order. Pending entries show a waiting-to-sync state. The first page of archived entries is prefetched for offline restore; load more while online to cache older pages.
 - **Pull-to-refresh** to reload data.
 
 ### 5. Activity — Read-Only History
@@ -115,23 +119,23 @@ The New Entry screen (`src/app/new.tsx`) is used for both creating and correctin
 - **Category picker** — income categories (Salary, Freelance, Gift, Other) or expense categories (Food, Rent, Utilities, Transport, Entertainment, Health, Shopping, Other).
 - **Date & time pickers.**
 - **Optional note.**
-- **Submit** → `POST /api/transactions` (new) or `PATCH /api/transactions/:id` (edit) → invalidates transactions + activity queries → returns to previous screen.
+- **Submit** → React Hook Form validates with Zod, then converts the amount to integer minor units. A transaction mutation updates cached Ledger data immediately and sends the write to the backend or queues it while offline. After sync, transaction and activity queries are refreshed.
 
 ### 7. Charts — Scrapbook of the Month
 
 The Charts screen (`src/app/(tabs)/charts.tsx`) shows visual summaries:
 
-- **Where it went** — Pie chart of expenses by category.
-- **Where it came from** — Bar chart of income by category.
-- **How the month ran** — Bar chart of running daily balance.
+- **Where it went** — Horizontal bars of expenses by category.
+- **Where it came from** — Horizontal bars of income by category.
+- **How the month ran** — Daily running-balance bars.
 - **The tally** — List of every expense category with its share of the month.
 
 ### 8. Settings
 
 The Settings screen (`src/app/(tabs)/settings.tsx`) has two cards:
 
-- **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved on the device and stays selected until changed. Changing display currency does **not** rewrite stored amounts — entries are converted on-the-fly for display only. Shows base currency and exchange rate.
-- **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** button signs you out, clears the stored token, but your entries remain in the database.
+- **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved in SecureStore and stays selected until changed. Changing display currency does **not** rewrite stored amounts; entries are converted for display using the app's local reference rates.
+- **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out, clears tokens and the persisted cache/queue from the device, but leaves server-side entries in the account.
 
 ### 9. Receipt Scanning — "Read a receipt for me"
 
@@ -147,10 +151,23 @@ The Receipt Clip (`src/components/ReceiptClip.tsx`) lets you scan a paper receip
 
 The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction using your device's microphone:
 
-- **Speech recognition** — Uses `expo-speech-recognition` (native Web Speech API on mobile) to transcribe your voice in real time.
+- **Speech recognition** — Uses the native `expo-speech-recognition` module to transcribe your voice in real time. Live microphone dictation requires a native build; Expo Go can still use the text-entry fallback.
 - **Type or speak** — You can speak into the microphone or type your entry manually.
 - **Parse to entry** — The transcript is sent to the backend (`POST /api/voice/parse`) which extracts the amount, currency, category, and date.
 - **Pre-fill only** — Like receipts, the dictated draft pre-fills the form for your review before pinning.
+
+---
+
+## 📴 Offline & Sync Workflow
+
+1. **Cache data while online.** TanStack Query fetches transactions, investments, and activity from the backend. Successful results are persisted in AsyncStorage for up to seven days. After login, the app prefetches three recent months of transactions, the first archived page, investments, and recent activity.
+2. **Detect connectivity.** NetInfo updates TanStack Query's `onlineManager`; the app displays an offline banner when disconnected and a brief green banner when connectivity returns.
+3. **Keep working with cached data.** The Ledger and dashboard continue to use cached transactions. Create, edit, archive, restore, and undo transaction actions update the cache optimistically and queue their server mutations while offline.
+4. **Replay safely.** Transaction writes share a mutation scope so they replay in order. New entries receive a UUID `clientId`; the backend uses it to make retried creates idempotent and avoid duplicates.
+5. **Refresh after reconnect.** Paused mutations resume when connectivity returns. Once writes sync, transaction and activity queries refresh from the backend. Activity events are server-generated and appear after sync rather than being added optimistically.
+6. **Clear on sign out.** Logout and invalid-session handling remove the persisted query cache and paused mutation queue from the device. Tokens remain in SecureStore, not in the query cache.
+
+Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. Investment mutations are not part of the offline transaction queue.
 
 ---
 
@@ -167,8 +184,11 @@ BASE_URL = EXPO_PUBLIC_API_URL || https://pennywise-backend.vercel.app/api
 Every request automatically:
 1. Reads the access token from `expo-secure-store`.
 2. Sends it as `Authorization: Bearer <token>`.
-3. Parses the JSON response.
-4. Throws `ApiError` on non-OK responses.
+3. Aborts after 18 seconds and reports network failures separately from HTTP errors.
+4. Refreshes an expired mobile session when possible, then retries once.
+5. Parses the JSON response and throws `ApiError` on non-OK responses.
+
+The base URL is `EXPO_PUBLIC_API_URL` when provided; otherwise it defaults to the deployed Pennywise API. `EXPO_PUBLIC_*` values are included in the app bundle and must never contain secrets.
 
 ### Endpoints Used
 
@@ -177,7 +197,7 @@ Every request automatically:
 | `/auth/login` | POST | Sign in, returns access token |
 | `/auth/register` | POST | Create account, returns access token |
 | `/auth/logout` | POST | Sign out |
-| `/auth/me` | GET | Restore session from token |
+| `/auth/me` | GET | Get the authenticated user's profile |
 | `/auth/forgot-password` | POST | Send reset code to email |
 | `/auth/verify-email` | POST | Verify email with 6-digit code |
 | `/auth/resend-verification` | POST | Resend verification code |
@@ -203,18 +223,13 @@ Every request automatically:
 ```
 User taps "+" button
     → New Entry screen opens
-    → User fills: type=expense, amount=10.50, currency=USD, category=Food
-    → User taps "Add to the ledger"
-    → React Hook Form validates with Zod schema
-    → useMutation calls api.createTransaction({ amountMinor: 1050, currency: "USD", ... })
-    → POST /api/transactions with Bearer token
-    → Backend creates transaction, issues OTP email verification if needed
-    → Response: { success: true, data: { transaction } }
-    → useMutation onSuccess:
-        → invalidates ['transactions'] query → refetches ledger
-        → invalidates ['activity'] query → refetches activity log
-        → router.back() → returns to previous screen
-    → TanStack Query caches result, UI re-renders with new entry
+    → Form validates and converts amount to integer minor units
+    → App generates a clientId and runs the shared create mutation
+    → Optimistic transaction appears in the Ledger/dashboard immediately
+    → Online: POST /api/transactions with Bearer token and clientId
+      Offline: mutation pauses and is persisted with the query cache
+    → Backend returns the saved transaction; client replaces the optimistic item
+    → Transaction and Activity queries refresh after sync
 ```
 
 ### Data Flow (Example: Login)
@@ -227,17 +242,18 @@ User taps "Sign in"
     → If unverified: throws 403 "Please verify your email before signing in"
         → AuthContext returns { ok: false, needsVerification: true }
         → UI auto-navigates to /verify-email with email pre-filled
-    → If verified: returns { token, user }
-    → Access token stored in expo-secure-store
+    → If verified: returns { token, refreshToken, user }
+    → Tokens and saved profile stored in expo-secure-store
     → User object stored in AuthContext
     → RootNavigator detects user → redirects to / (tabs dashboard)
+    → Recent transactions, archived entries, investments, and activity are prefetched
 ```
 
 ### Token Storage Strategy
 
-- **Access token:** Stored in memory (React Context state) AND persisted in `expo-secure-store` (`pennywise.accessToken`).
-- **Refresh token:** Stored in `expo-secure-store` (`pennywise.refresh_token`) — used by the backend for rotating refresh sessions.
-- **On logout:** Both tokens are cleared from secure store, user state is cleared.
+- **Access token:** Kept in memory for requests and persisted in `expo-secure-store`.
+- **Refresh token and saved account profile:** Stored in `expo-secure-store`; refresh tokens rotate through the backend.
+- **On logout or invalid session:** Tokens and profile are cleared, and the persisted query cache and paused queue are removed. A network error alone does not log the user out.
 
 ---
 
@@ -249,7 +265,7 @@ This is a common point of confusion. Here is the distinction:
 |---|---|---|
 | **Purpose** | Manage your transactions | View history of everything that happened |
 | **Can edit?** | Yes — correct or delete entries | No — read-only audit trail |
-| **Can delete?** | Yes — "tear it out" with confirmation | No |
+| **Can delete?** | Entries can be archived and restored | No |
 | **Can filter?** | Yes — by type, category, search, date | No — chronological only |
 | **Can sort?** | Yes — by date (newest first) | Yes — chronological (newest first) |
 | **Shows amounts?** | Yes, converted to display currency | Yes, colour-coded by direction |
@@ -257,9 +273,9 @@ This is a common point of confusion. Here is the distinction:
 
 **Analogy:** The Ledger is your checkbook where you can cross things out and fix mistakes. The Activity log is the bank statement that shows every transaction in order — you can look at it, but you can't change it.
 
-**Colour convention (financial best practice):**
+**Colour convention:**
 - **Sage (green)** = money coming in (+ income, + vault deposit, + holding created)
-- **Rust (red)** = money going out (− expense, − vault withdrawal, − transaction deleted, − holding deleted)
+- **Rust (red)** = money going out (− expense, − vault withdrawal, − transaction archived, − holding deleted)
 - **Dusty** = neutral metadata (value updates, edits)
 
 ---
@@ -276,7 +292,7 @@ This is a common point of confusion. Here is the distinction:
 | **Dashboard** | `/(tabs)/index` | Month balance, figure cards, recent entries, + button |
 | **Ledger** | `/(tabs)/transactions` | Active and archived entries, filter, edit, restore |
 | **Vault** | `/vault` | Active holdings, archived holdings, and restore |
-| **Charts** | `/(tabs)/charts` | Pie/bar charts of income/expense by category |
+| **Charts** | `/(tabs)/charts` | Category bars and daily running balance |
 | **Activity** | `/(tabs)/activity` | Read-only chronological event history |
 | **Settings** | `/(tabs)/settings` | Display currency, user profile, sign out |
 | **New Entry** | `/new` | Create or correct a transaction (modal) |
@@ -285,22 +301,23 @@ This is a common point of confusion. Here is the distinction:
 
 ## 🛠️ Tech Stack
 
-| Layer | Choice | Why |
-|-------|--------|-----|
-| App framework | Expo (SDK 58) + TypeScript | EAS cloud builds for APK without Android Studio. TypeScript matches backend/web. |
-| Navigation | Expo Router (stack + bottom tabs) | File-based routes, simple auth gating via `Stack.Protected`. |
-| Server state | TanStack Query | Loading/error states, caching, retries, optimistic updates. |
-| Global state | React Context (auth, currency, month) | Familiar pattern, easy to explain. |
-| Token storage | expo-secure-store | Encrypted native storage (replaces cookies). |
-| Forms | react-hook-form + Zod | Validation matches backend Zod rules, minimal re-renders. |
-| Charts | react-native-gifted-charts | Native charts (Recharts is browser-only). |
-| Lists | FlatList | Fast rendering with `keyExtractor` and `React.memo`. |
-| Styling | StyleSheet + theme file | Single theme file for colours, fonts, spacing. |
-| Native features | expo-camera/expo-image-picker, expo-speech-recognition, expo-local-authentication, expo-notifications, @react-native-community/netinfo | Receipt scan, biometric lock, reminders, voice entry, offline queue. |
-| Builds | EAS (development build + preview APK) | Voice recognition needs development build; APK is the submission artifact. |
-| Backend | Express + MongoDB Atlas + Mongoose | Unchanged from web app. |
-| Auth | JWT access token + rotating refresh token | Short-lived access, revocable refresh sessions. |
-| Hosting | Vercel (serverless Express) | Free HTTPS for Android release builds. |
+| Area | Technology | Use in Pennywise |
+|------|------------|-------------------|
+| Mobile runtime | React Native 0.88, React 19, Expo SDK 58, TypeScript | Cross-platform application and native device builds. |
+| Navigation | Expo Router | File-based routes, modal and tab navigation, and auth-gated screens. |
+| Server state and offline writes | TanStack Query v5, `@tanstack/react-query-persist-client` | Query caching, persisted cache, optimistic transactions, and paused mutation replay. |
+| Connectivity | `@react-native-community/netinfo` | Feeds online/offline state into TanStack Query. |
+| Device persistence | AsyncStorage and Expo SecureStore | AsyncStorage persists selected query data and paused writes; SecureStore holds tokens, profile, and display currency. |
+| Forms and validation | React Hook Form, Zod, `@hookform/resolvers` | Validates entry and authentication forms before submitting. |
+| Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-crypto` | Receipt capture/gallery selection, native speech recognition, and transaction client IDs. |
+| UI | React Native components, `StyleSheet`, `FlatList`, custom theme/components | Scrapbook presentation, lists, and custom bar visualizations. |
+| App state | React Context | Authentication, selected display currency, and selected month. |
+| API client | `fetch` + typed API helpers | Authenticated requests to the Pennywise REST API, including timeout and session refresh handling. |
+| Backend (separate service) | Express, Mongoose, MongoDB Atlas, JWT | Authentication, finance data, activity history, and receipt/voice parsing endpoints. |
+| Backend hosting | Vercel | Hosts the API consumed by the mobile app. |
+| Native builds | EAS Build | Cloud builds for internal Android APKs and store-ready production artifacts. |
+
+Charts are rendered with React Native views and lists; this app does not use a third-party charting package.
 
 ---
 
@@ -308,58 +325,20 @@ This is a common point of confusion. Here is the distinction:
 
 ```
 src/
-├── app/                    # Expo Router file-based routes
-│   ├── _layout.tsx         # Root layout: providers + auth-gated stack
-│   ├── new.tsx             # New/Edit entry screen (modal)
-│   ├── (auth)/             # Auth group — logged-out only
-│   │   ├── _layout.tsx
-│   │   ├── login.tsx
-│   │   ├── register.tsx
-│   │   ├── verify-email.tsx
-│   │   ├── forgot-password.tsx
-│   │   └── reset-password.tsx
-│   └── (tabs)/             # Tab group — authenticated only
-│       ├── _layout.tsx     # Bottom tab navigator (5 tabs)
-│       ├── index.tsx       # Today's Dashboard
-│       ├── transactions.tsx # Ledger (all entries)
-│       ├── charts.tsx      # Scrapbook charts
-│       ├── activity.tsx    # Activity log (read-only)
-│       └── settings.tsx    # Currency + profile
-├── api/                    # API layer
-│   └── client.ts           # Fetch wrapper + all endpoint functions
-├── components/             # Shared UI components
-│   ├── EmptyState.tsx
-│   ├── InkButton.tsx       # Ticket-stub button
-│   ├── InvestmentForm.tsx
-│   ├── InvestmentForm.tsx
-│   ├── MonthStepper.tsx    # Month navigation (prev/next)
-│   ├── PaperCard.tsx       # Cream paper card with tilt + washi tape
-│   ├── ReceiptClip.tsx     # Receipt photo upload + OCR prefill
-│   ├── Stamp.tsx           # Rubber-stamp category badge
-│   ├── StickyNote.tsx      # Pale mustard sticky note
-│   ├── TransactionForm.tsx
-│   ├── TransactionList.tsx
-│   ├── TransactionWorkspace.tsx
-│   ├── VoiceClip.tsx       # Voice dictation
-│   ├── Visualizer.tsx      # Charts component
-│   ├── VaultPage.tsx       # Investment vault
-│   └── WashiTape.tsx       # Decorative washi tape strip
-│   └── WaxSeal.tsx         # Round press-and-go button
-├── context/                # React Context providers
-│   ├── AuthContext.tsx     # Session + token management
-│   ├── CurrencyContext.tsx # Display currency + conversion
-│   └── MonthContext.tsx    # Selected month (for month flipping)
-├── hooks/                  # Custom React hooks
-├── theme/                  # Design tokens
-│   ├── colors.ts           # Tea-stained paper palette
-│   ├── fonts.ts            # Playfair Display, Special Elite, Caveat
-│   └── native.ts           # RN-compatible spacing, radius
-├── types.ts                # TypeScript interfaces (shared with backend)
-└── utils/                  # Pure utility functions
-    ├── formatDate.ts       # Date formatting helpers
-    ├── money.ts            # Integer minor-unit money math
-    ├── secureStore.ts      # expo-secure-store wrapper
-    └── stats.ts            # Summaries, groupings, trends
+├── app/                    # Expo Router screens and layouts
+│   ├── _layout.tsx         # Providers, persisted-query restore, auth-gated stack
+│   ├── (auth)/             # Login, registration, email verification, password reset
+│   ├── (tabs)/             # Dashboard, Ledger, Charts, Activity, Settings
+│   ├── new.tsx             # Create/edit transaction modal
+│   └── vault.tsx           # Investment holdings
+├── api/                    # API client and endpoint methods
+├── components/             # Shared scrapbook UI, forms, receipt and voice clips
+├── context/                # Auth, currency, and selected-month state
+├── hooks/                  # Online and connection status hooks
+├── offline/                # Persisted QueryClient and transaction mutation defaults
+├── theme/                  # Colors, typography, and native design tokens
+├── types.ts                # Shared mobile API/domain types
+└── utils/                  # Money, date, secure storage, and statistics helpers
 ```
 
 ---
@@ -368,9 +347,9 @@ src/
 
 ### Prerequisites
 
-- Node.js (v18+)
-- npm (or bun)
-- Expo Go app on your physical device (optional, for testing)
+- Node.js compatible with the installed Expo SDK and npm
+- An Expo account for EAS cloud builds
+- Expo Go (optional; native speech recognition is not available in Expo Go)
 - Android Studio (optional, for Android emulator)
 
 ### 1. Clone the repository
@@ -388,13 +367,13 @@ npm install
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root:
+Optionally create a `.env` file in the project root to point the app at a backend:
 
 ```env
 EXPO_PUBLIC_API_URL=https://your-backend-url/api
 ```
 
-Replace the URL with your deployed backend (e.g., your Vercel serverless Express instance).
+If unset, the client uses the deployed Pennywise API URL defined in `src/api/client.ts`. This variable is public and bundled into the app: **never put API keys, database credentials, or other secrets in `EXPO_PUBLIC_*` variables**. Provider credentials belong in the backend's environment, not this mobile project.
 
 ### 4. Start the development server
 
@@ -406,7 +385,7 @@ Choose your platform:
 
 - Press `a` — Android emulator
 - Press `w` — Web browser
-- Scan QR code with **Expo Go** — physical device (iOS/Android)
+- Scan the QR code with **Expo Go** for supported features, or install a native build to test native speech recognition.
 
 To clear the cache:
 
@@ -414,18 +393,27 @@ To clear the cache:
 npx expo start -c
 ```
 
-### 5. Build for production (APK)
+## 📦 EAS Builds
+
+The project already has `eas.json` profiles; do not run `build:configure` again.
+
+### Internal Android APK for device testing
+
+The `preview` profile uses internal distribution and produces an installable APK:
 
 ```bash
-npx expo install eas-cli --save-dev
-npx eas-cli build --platform android
+npx eas-cli@latest build --platform android --profile preview
 ```
 
-Voice recognition (`expo-speech-recognition`) requires a development build:
+When the cloud build succeeds, open its Expo build link on the Android device and install the APK. Reuse the same Android signing keystore and package ID (`com.lasandisal.pennywise`) to update an existing installation without removing its local data.
+
+### Android build for store distribution
 
 ```bash
-npx expo-cli build --profile development
+npx eas-cli@latest build --platform android --profile production
 ```
+
+The `production` profile is for store distribution and produces the Android store artifact. EAS build profiles and signing credentials are configured in `eas.json` and the Expo project. Icon, splash-screen, permission, and native dependency changes require a new native build. This repository does not currently configure EAS Update, so standalone installs do not receive JavaScript changes automatically.
 
 ---
 
@@ -450,14 +438,15 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 |----------|---------|-----|
 | Android / iOS | `expo-secure-store` | Encrypted native keystore/keychain |
 | Web (development) | `localStorage` | Convenience only — not for production |
+| Persisted query cache | AsyncStorage | Selected query results and paused transaction mutations, up to seven days |
 
 **Auth strategy:** JWT access token (short-lived) + rotating refresh token. If a refresh token is reused (stolen), the backend revokes **all** sessions for that user — a stolen token cannot be used to hijack the account indefinitely.
 
-The app persists only transaction, holding, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens and the saved account profile remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and can be replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
+The app persists only successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens, the saved account profile, and display currency remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
 
-Login, registration, verification codes, password recovery, receipt parsing, and voice parsing require an internet connection.
+Login, registration, email verification, password recovery, receipt parsing, and voice parsing require an internet connection. Investment writes are online-only.
 
-New native modules require a new development build. Run `npx expo run:android` / `npx expo run:ios`, or create a development build with EAS before testing offline on a device.
+After adding a native module or changing native app configuration (such as icons, splash screen, or permissions), create a new native build. The EAS `preview` profile builds an installable Android APK with the native modules configured for this app.
 
 ---
 
@@ -476,15 +465,20 @@ npx tsc --noEmit
 # Lint (ESLint with Expo config)
 npx expo lint
 
+# Diagnose Expo dependency/config compatibility
+npx expo-doctor
+
 # Clear Metro cache
 npx expo start -c
 ```
+
+There is no test script configured in `package.json` yet.
 
 ---
 
 ## 🌱 Project Status
 
-Pennywise Mobile is actively under development. The application is adapted from the Pennywise web app, sharing the same backend, TypeScript types, Zod validation schemas, and design tokens. Core flows (auth, transactions, ledger, activity, settings, charts, currency switcher) are implemented; receipt scanning, voice entry, and vault/holdings features are being progressively wired to the backend.
+Pennywise Mobile is under active development and uses the Pennywise REST backend. The mobile app includes authentication, transaction management, offline transaction writes, activity history, display-currency settings, charts, investments, receipt drafts, and voice-entry drafts. Receipt and voice parsing depend on correctly configured backend AI providers; their results are drafts and must be reviewed before saving.
 
 ---
 
