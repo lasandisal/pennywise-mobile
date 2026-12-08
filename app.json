@@ -8,7 +8,7 @@
     "scheme": "pennywise",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "infoPlist": {
         "NSCameraUsageDescription": "Pennywise needs camera access to scan receipts.",
         "NSMicrophoneUsageDescription": "Pennywise needs microphone access for voice dictation."
@@ -17,7 +17,7 @@
     "android": {
       "package": "com.lasandisal.pennywise",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#520911",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
