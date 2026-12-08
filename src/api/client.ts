@@ -27,6 +27,7 @@ export class ApiError extends Error {
     message: string,
     public status?: number,
     public requestId?: string,
+    public isNetworkError = false,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -58,7 +59,10 @@ async function refreshMobileSession(): Promise<string | null> {
       try {
         payload = await api.refresh(refreshToken)
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403)
+        ) {
           await clearTokens()
         }
         throw error
@@ -92,7 +96,6 @@ async function request<T = unknown>(
     auth = true,
     mobileClient = false,
     retryOnUnauthorized = true,
-    invalidateOnForbidden = false,
     invalidateOnNotFound = false,
   }: {
     method?: string
@@ -101,7 +104,6 @@ async function request<T = unknown>(
     auth?: boolean
     mobileClient?: boolean
     retryOnUnauthorized?: boolean
-    invalidateOnForbidden?: boolean
     invalidateOnNotFound?: boolean
   } = {},
 ): Promise<T> {
@@ -120,11 +122,27 @@ async function request<T = unknown>(
     const requestHeaders = { ...headers }
     if (bearerToken) requestHeaders.Authorization = `Bearer ${bearerToken}`
 
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 18_000)
     return fetch(`${BASE_URL}${path}`, {
       method,
       headers: requestHeaders,
       body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     })
+      .catch((caught: unknown) => {
+        const timedOut =
+          caught instanceof Error && caught.name === 'AbortError'
+        throw new ApiError(
+          timedOut
+            ? 'Network error: the request timed out. It will retry when you are online.'
+            : 'Network error: could not reach the server. Your changes will retry when you are online.',
+          undefined,
+          undefined,
+          true,
+        )
+      })
+      .finally(() => clearTimeout(timeout))
   }
 
   let response = await send(accessToken)
@@ -136,7 +154,10 @@ async function request<T = unknown>(
         response = await send(renewedAccessToken)
       }
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) {
+      if (
+        caught instanceof ApiError &&
+        (caught.status === 401 || caught.status === 403)
+      ) {
         await clearTokens()
         sessionExpiredHandler?.()
       }
@@ -147,7 +168,7 @@ async function request<T = unknown>(
   if (
     auth &&
     (response.status === 401 ||
-      (invalidateOnForbidden && response.status === 403) ||
+      response.status === 403 ||
       (invalidateOnNotFound && response.status === 404))
   ) {
     await clearTokens()
@@ -180,7 +201,7 @@ export const api = {
   me: () =>
     request<{ user: { _id: string; name: string; email: string; role: string } }>(
       '/auth/me',
-      { invalidateOnForbidden: true, invalidateOnNotFound: true },
+      { invalidateOnNotFound: true },
     ),
   login: (email: string, password: string) =>
     request<{ token: string; refreshToken?: string; user: { _id: string; name: string; email: string; role: string } }>('/auth/login', {

@@ -18,6 +18,7 @@ import * as z from 'zod'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 
 import { api } from '@/api/client'
+import { useOnline } from '@/hooks/useOnline'
 import { PaperCard, InkButton, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -30,6 +31,7 @@ type FormData = z.infer<typeof schema>
 
 export default function VerifyEmailScreen() {
   const router = useRouter()
+  const isOnline = useOnline()
   const params = useLocalSearchParams<{ email?: string | string[] }>()
   const emailParam = Array.isArray(params.email) ? params.email[0] : params.email
 
@@ -186,6 +188,11 @@ export default function VerifyEmailScreen() {
                 gap: spacing.md,
               }}
             >
+              {!isOnline ? (
+                <StickyNote label="offline" tone="warn">
+                  Email verification requires an internet connection.
+                </StickyNote>
+              ) : null}
               {notice ? (
                 <StickyNote label="a note from the ledger" tone="info">
                   {notice}
@@ -299,7 +306,7 @@ export default function VerifyEmailScreen() {
                 <InkButton
                   variant="primary"
                   onPress={() => handleSubmit(onSubmit)()}
-                  disabled={sending}
+                  disabled={sending || !isOnline}
                 >
                   {sending ? 'Verifying…' : 'Confirm code'}
                 </InkButton>
@@ -313,12 +320,12 @@ export default function VerifyEmailScreen() {
                   </Text>
                   <Text
                     onPress={() => {
-                      if (!sending) void resendCode()
+                      if (!sending && isOnline) void resendCode()
                     }}
                     style={{
                       fontFamily: fonts.systemHand,
                       fontSize: 16,
-                      color: sending ? `${colors.rustText}80` : colors.rustText,
+                      color: sending || !isOnline ? `${colors.rustText}80` : colors.rustText,
                       textDecorationLine: 'underline',
                       textDecorationStyle: 'dashed',
                     }}

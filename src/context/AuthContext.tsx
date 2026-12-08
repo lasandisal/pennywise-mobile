@@ -17,7 +17,6 @@ import {
   type ReactNode,
 } from 'react'
 import { Platform } from 'react-native'
-import { useQueryClient } from '@tanstack/react-query'
 
 import {
   api,
@@ -28,6 +27,11 @@ import {
   clearTokens,
   setSessionExpiredHandler,
 } from '../api/client'
+import {
+  clearOfflineData,
+  prefetchRecentOfflineData,
+} from '../offline/queryClient'
+import { SecureStore } from '../utils/secureStore'
 import type { AuthUser } from '../types'
 
 export type LoginResult =
@@ -77,7 +81,6 @@ function toAuthUser(user: {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [initialising, setInitialising] = useState(true)
   const [signingIn, setSigningIn] = useState(false)
@@ -86,8 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const expireSession = useCallback(() => {
     setUser(null)
     setError('Your session expired. Please sign in again.')
-    queryClient.clear()
-  }, [queryClient])
+    void clearOfflineData().catch((caught: unknown) =>
+      console.error('Could not clear offline data for the expired session.', caught),
+    )
+    void SecureStore.deleteAuthUser().catch((caught: unknown) =>
+      console.error('Could not clear the saved account profile.', caught),
+    )
+  }, [])
 
   useEffect(
     () => setSessionExpiredHandler(expireSession),
@@ -102,27 +110,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const token = await getToken()
 
         if (!token) {
-          if (!cancelled) await setToken(null)
+          if (!cancelled) {
+            await SecureStore.deleteAuthUser()
+            setUser(null)
+          }
           return
         }
 
-        const me = unwrapData<{
-          id?: string
-          _id?: string
-          name: string
-          email: string
-          role: string
-          user?: { id?: string; _id?: string; name: string; email: string; role: string }
-        }>(await api.me())
-        const profile = me.user ?? me
-
-        if (!cancelled && (profile.id || profile._id)) {
-          setUser(toAuthUser(profile))
-        } else {
-          if (!cancelled) await clearTokens()
+        const savedUser = await SecureStore.getAuthUser()
+        if (!savedUser) {
+          await clearTokens()
+          return
         }
-      } catch {
-        if (!cancelled) await clearTokens()
+
+        const profile = JSON.parse(savedUser) as AuthUser
+        if (
+          !profile ||
+          typeof profile.id !== 'string' ||
+          typeof profile.name !== 'string' ||
+          typeof profile.email !== 'string' ||
+          (profile.role !== 'user' && profile.role !== 'admin')
+        ) {
+          await clearTokens()
+          await SecureStore.deleteAuthUser()
+          return
+        }
+
+        if (!cancelled) setUser(profile)
+      } catch (caught) {
+        console.error('Could not restore the saved sign-in.', caught)
       } finally {
         if (!cancelled) {
           setInitialising(false)
@@ -152,7 +168,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         await setToken(payload.token)
         if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
-        setUser(toAuthUser(payload.user))
+        const signedInUser = toAuthUser(payload.user)
+        await SecureStore.setAuthUser(JSON.stringify(signedInUser))
+        setUser(signedInUser)
+        void prefetchRecentOfflineData()
       }
 
       return { ok: true }
@@ -186,7 +205,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           await setToken(payload.token)
           if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
-          setUser(toAuthUser(payload.user))
+          const signedInUser = toAuthUser(payload.user)
+          await SecureStore.setAuthUser(JSON.stringify(signedInUser))
+          setUser(signedInUser)
+          void prefetchRecentOfflineData()
         }
 
         return true
@@ -204,14 +226,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     void (async () => {
-      const refreshToken = await getRefreshToken()
-      await clearTokens()
-      await api.logout(refreshToken).catch(() => undefined)
+      try {
+        const refreshToken = await getRefreshToken()
+        await Promise.all([clearTokens(), SecureStore.deleteAuthUser()])
+        await api.logout(refreshToken).catch(() => undefined)
+      } catch (caught) {
+        console.error('Could not clear the saved sign-in.', caught)
+      }
     })()
     setUser(null)
     setError(null)
-    queryClient.clear()
-  }, [queryClient])
+    void clearOfflineData().catch((caught: unknown) =>
+      console.error('Could not clear offline data on sign out.', caught),
+    )
+  }, [])
 
   const value = useMemo<AuthContextValue>(
     () => ({

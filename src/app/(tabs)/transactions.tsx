@@ -17,12 +17,18 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   useInfiniteQuery,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
+import { useOnline } from '@/hooks/useOnline'
+import {
+  restoreOptimisticDeletion,
+  type QueuedDeleteVariables,
+} from '@/offline/transactions'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
@@ -56,6 +62,7 @@ type TypeFilter = 'all' | 'income' | 'expense'
 export default function TransactionsScreen() {
   const router = useRouter()
   const { user } = useAuth()
+  const isOnline = useOnline()
   const { money } = useCurrency()
   const { cursor } = useMonth()
   const queryClient = useQueryClient()
@@ -119,18 +126,17 @@ export default function TransactionsScreen() {
     [activeTransactions.data, archivedTransactions.data, showArchived],
   )
 
-  const archiveMutation = useMutation({
-    mutationFn: ({ id }: { id: string; entry: Transaction }) =>
-      api.deleteTransaction(id),
+  const archiveMutation = useMutation<void, Error, QueuedDeleteVariables>({
+    mutationKey: ['transactions', 'delete'],
     onSuccess: async (_data, variables) => {
       setPendingDelete(null)
       setActionError(null)
       setRestoreNotice(null)
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-      setUndoEntry(variables.entry)
+      setUndoEntry(variables.previous)
       undoTimerRef.current = setTimeout(() => {
         setUndoEntry((current) =>
-          current?._id === variables.entry._id ? null : current,
+          current?._id === variables.previous._id ? null : current,
         )
         undoTimerRef.current = null
       }, 8000)
@@ -139,11 +145,27 @@ export default function TransactionsScreen() {
         queryClient.invalidateQueries({ queryKey: ['activity'] }),
       ])
     },
-    onError: (caught) => {
+    onError: (caught, variables) => {
+      // Mutation defaults roll back the cache unless a screen callback overrides them.
+      restoreOptimisticDeletion(queryClient, variables.previous)
       setActionError(
         caught instanceof Error ? caught.message : 'Could not archive that entry.',
       )
     },
+  })
+
+  const pendingClientIds = useMutationState<string | undefined>({
+    filters: { mutationKey: ['transactions'], status: 'pending' },
+    select: (mutation) => {
+      const variables = mutation.state.variables
+      return variables && typeof variables === 'object' && 'clientId' in variables
+        ? String(variables.clientId)
+        : undefined
+    },
+  })
+  const pendingDeletes = useMutationState<QueuedDeleteVariables>({
+    filters: { mutationKey: ['transactions', 'delete'], status: 'pending' },
+    select: (mutation) => mutation.state.variables as QueuedDeleteVariables,
   })
 
   const restoreMutation = useMutation({
@@ -218,6 +240,7 @@ export default function TransactionsScreen() {
         pathname: '/new',
         params: {
           id: entry._id,
+          clientId: entry.clientId,
           type: entry.type,
           amount: String(fromMinor(entry.amountMinor)),
           currency: entry.currency,
@@ -235,7 +258,12 @@ export default function TransactionsScreen() {
     ({ item }: { item: Transaction }) => {
       const isIncome = item.type === 'income'
       const confirming = !showArchived && pendingDelete?._id === item._id
-      const actionPending = archiveMutation.isPending || restoreMutation.isPending
+      const itemDeletePending = pendingDeletes.some(
+        (variables) =>
+          variables.id === item._id ||
+          (!!item.clientId && variables.clientId === item.clientId),
+      )
+      const actionPending = itemDeletePending || restoreMutation.isPending
 
       return (
         <PaperCard
@@ -256,6 +284,24 @@ export default function TransactionsScreen() {
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
+                {(item._id.startsWith('local:') ||
+                  (item.clientId && pendingClientIds.includes(item.clientId))) ? (
+                  <Text
+                    accessibilityLabel="Waiting to sync"
+                    style={{
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 2,
+                      overflow: 'hidden',
+                      backgroundColor: `${colors.mustard}35`,
+                      color: colors.ink,
+                      fontSize: 10,
+                      fontFamily: fonts.systemBody,
+                    }}
+                  >
+                    Waiting to sync
+                  </Text>
+                ) : null}
                 <Text
                   style={{
                     fontSize: 11,
@@ -324,7 +370,7 @@ export default function TransactionsScreen() {
                 onPress={() =>
                   restoreMutation.mutate({ id: item._id, fromUndo: false })
                 }
-                disabled={actionPending}
+                disabled={actionPending || !isOnline}
               >
                 {restoreMutation.isPending ? 'Restoring…' : 'Restore entry'}
               </InkButton>
@@ -390,16 +436,24 @@ export default function TransactionsScreen() {
                 <InkButton
                   variant="primary"
                   onPress={() =>
-                    archiveMutation.mutate({ id: item._id, entry: item })
+                    archiveMutation.mutate({
+                      id: item._id,
+                      clientId: item.clientId,
+                      previous: item,
+                    })
                   }
-                  disabled={archiveMutation.isPending}
+                  disabled={itemDeletePending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
-                  {archiveMutation.isPending ? 'Archiving…' : 'Archive entry'}
+                  {itemDeletePending
+                    ? isOnline
+                      ? 'Archiving…'
+                      : 'Waiting to sync…'
+                    : 'Archive entry'}
                 </InkButton>
                 <InkButton
                   onPress={() => setPendingDelete(null)}
-                  disabled={archiveMutation.isPending}
+                  disabled={itemDeletePending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
                   Keep it
@@ -412,8 +466,11 @@ export default function TransactionsScreen() {
     },
     [
       archiveMutation,
+      isOnline,
       money,
       openEdit,
+      pendingClientIds,
+      pendingDeletes,
       pendingDelete,
       restoreMutation,
       showArchived,
@@ -785,7 +842,7 @@ export default function TransactionsScreen() {
                     fromUndo: true,
                   })
                 }}
-                disabled={restoreMutation.isPending}
+                disabled={restoreMutation.isPending || !isOnline}
               >
                 {restoreMutation.isPending ? 'Undoing…' : 'Undo'}
               </InkButton>

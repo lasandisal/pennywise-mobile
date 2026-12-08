@@ -16,6 +16,7 @@ import * as z from 'zod'
 import { useRouter } from 'expo-router'
 
 import { useAuth } from '@/context/AuthContext'
+import { useOnline } from '@/hooks/useOnline'
 import { PaperCard, InkButton, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -29,6 +30,7 @@ type FormData = z.infer<typeof schema>
 export default function LoginScreen() {
   const router = useRouter()
   const { login, signingIn, error } = useAuth()
+  const isOnline = useOnline()
 
   const { width, height } = useWindowDimensions()
 
@@ -135,6 +137,11 @@ export default function LoginScreen() {
                 gap: spacing.md,
               }}
             >
+              {!isOnline ? (
+                <StickyNote label="offline" tone="warn">
+                  Sign in requires an internet connection.
+                </StickyNote>
+              ) : null}
               {error ? (
                 <StickyNote label="it did not work" tone="warn">
                   {error}
@@ -248,7 +255,7 @@ export default function LoginScreen() {
                 <InkButton
                   variant="primary"
                   onPress={() => handleSubmit(onSubmit)()}
-                  disabled={signingIn}
+                  disabled={signingIn || !isOnline}
                 >
                   {signingIn ? 'Please wait...' : 'Sign in'}
                 </InkButton>

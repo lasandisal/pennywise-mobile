@@ -18,6 +18,7 @@ import * as z from 'zod'
 import { useRouter } from 'expo-router'
 
 import { api } from '@/api/client'
+import { useOnline } from '@/hooks/useOnline'
 import { PaperCard, InkButton, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -29,6 +30,7 @@ type FormData = z.infer<typeof schema>
 
 export default function ForgotPasswordScreen() {
   const router = useRouter()
+  const isOnline = useOnline()
 
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -146,6 +148,11 @@ export default function ForgotPasswordScreen() {
                 gap: spacing.md,
               }}
             >
+              {!isOnline ? (
+                <StickyNote label="offline" tone="warn">
+                  Password recovery requires an internet connection.
+                </StickyNote>
+              ) : null}
               {notice ? (
                 <StickyNote label="a note from the ledger" tone="info">
                   {notice}
@@ -207,7 +214,7 @@ export default function ForgotPasswordScreen() {
                 <InkButton
                   variant="primary"
                   onPress={() => handleSubmit(onSubmit)()}
-                  disabled={sending}
+                  disabled={sending || !isOnline}
                 >
                   {sending ? 'Sending…' : 'Send reset code'}
                 </InkButton>

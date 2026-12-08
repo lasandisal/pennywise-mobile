@@ -15,6 +15,7 @@ import type {
 
 import { ApiError, api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
+import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
 import { InkButton } from './InkButton'
 import { PaperCard } from './PaperCard'
@@ -39,6 +40,7 @@ const speechModule = loadSpeechModule()
 
 export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => void }) {
   const { display, options } = useCurrency()
+  const isOnline = useOnline()
   const [available, setAvailable] = useState<boolean | null>(null)
   const [mocked, setMocked] = useState(false)
   const [recordState, setRecordState] = useState<RecordState>('idle')
@@ -67,6 +69,8 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   }
 
   useEffect(() => {
+    if (!isOnline) return
+
     let cancelled = false
 
     api
@@ -84,7 +88,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isOnline])
 
   useEffect(() => {
     if (!speechModule) return
@@ -147,6 +151,10 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
   const parseTranscript = useCallback(
     async (spoken: string) => {
+      if (!isOnline) {
+        setError('Turning speech into an entry requires an internet connection.')
+        return
+      }
       const trimmed = spoken.trim()
 
       if (!trimmed) {
@@ -187,7 +195,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
         setReading(false)
       }
     },
-    [onParsed],
+    [isOnline, onParsed],
   )
 
   const startListening = useCallback(async () => {
@@ -272,6 +280,11 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           <StickyNote label="demo mode" tone="warn">
             No model is connected, so readings are made up. Set OPENAI_API_KEY to
             switch it on.
+          </StickyNote>
+        ) : null}
+        {!isOnline ? (
+          <StickyNote label="offline" tone="warn">
+            Voice parsing needs an internet connection. Your written transcript stays here.
           </StickyNote>
         ) : null}
 
@@ -369,7 +382,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           <InkButton
             variant="primary"
             onPress={() => void parseTranscript(trimmedText)}
-            disabled={reading || available === false || !trimmedText}
+            disabled={!isOnline || reading || available === false || !trimmedText}
             style={{ flex: 1 }}
           >
             {reading ? 'Reading…' : 'Turn into entry'}

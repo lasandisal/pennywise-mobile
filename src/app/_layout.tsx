@@ -7,28 +7,31 @@
 
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Stack } from 'expo-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  PersistQueryClientProvider,
+} from '@tanstack/react-query-persist-client'
+import { useIsRestoring } from '@tanstack/react-query'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
 import { colors } from '@/theme/native'
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      retry: 2,
-      refetchOnWindowFocus: false,
-    },
-  },
-})
+import { OfflineBanner } from '@/components/OfflineBanner'
+import { useOnline } from '@/hooks/useOnline'
+import {
+  persistOptions,
+  queryClient,
+  resumeOfflineMutations,
+} from '@/offline/queryClient'
 
 function RootNavigator() {
   const { user, initialising } = useAuth()
+  const isRestoringCache = useIsRestoring()
+  const isOnline = useOnline()
 
   return (
     <View style={styles.root}>
+      {!isOnline ? <OfflineBanner /> : null}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />
@@ -51,7 +54,7 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
 
-      {initialising ? (
+      {initialising || isRestoringCache ? (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator size="large" color={colors.rust} />
         </View>
@@ -63,7 +66,11 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={persistOptions}
+        onSuccess={resumeOfflineMutations}
+      >
         <AuthProvider>
           <CurrencyProvider>
             <MonthProvider>
@@ -71,7 +78,7 @@ export default function RootLayout() {
             </MonthProvider>
           </CurrencyProvider>
         </AuthProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </SafeAreaProvider>
   )
 }

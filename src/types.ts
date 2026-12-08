@@ -4,6 +4,7 @@ export type TransactionType = 'income' | 'expense'
 
 export interface Transaction {
   _id: string
+  clientId?: string
   userId?: string
   type: TransactionType
   /** Integer minor units (cents). Never a decimal. */
@@ -52,6 +53,7 @@ export interface AuthResponse {
 }
 
 export interface CreateTransactionInput {
+  clientId?: string
   type: TransactionType
   amountMinor: number
   currency: string

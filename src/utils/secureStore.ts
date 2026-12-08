@@ -11,6 +11,7 @@ import { Platform } from 'react-native'
 
 const ACCESS_TOKEN_KEY = 'pennywise.accessToken'
 const REFRESH_TOKEN_KEY = 'pennywise.refreshToken'
+const AUTH_USER_KEY = 'pennywise.authUser'
 
 const isWeb = Platform.OS === 'web'
 
@@ -54,4 +55,7 @@ export const SecureStore = {
   getRefreshToken: () => getItem(REFRESH_TOKEN_KEY),
   setRefreshToken: (value: string) => setItem(REFRESH_TOKEN_KEY, value),
   deleteRefreshToken: () => deleteItem(REFRESH_TOKEN_KEY),
+  getAuthUser: () => getItem(AUTH_USER_KEY),
+  setAuthUser: (value: string) => setItem(AUTH_USER_KEY, value),
+  deleteAuthUser: () => deleteItem(AUTH_USER_KEY),
 }

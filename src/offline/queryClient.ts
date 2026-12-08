@@ -1,0 +1,116 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import NetInfo from '@react-native-community/netinfo'
+import {
+  QueryClient,
+  onlineManager,
+  type Mutation,
+  type Query,
+} from '@tanstack/react-query'
+import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
+
+import { ApiError, api } from '@/api/client'
+import { monthBounds, toIsoDayEnd, toIsoDayStart } from '@/utils/formatDate'
+import { registerTransactionMutationDefaults } from '@/offline/transactions'
+
+const CACHE_VERSION = 'pennywise-offline-v1'
+export const CACHE_STORAGE_KEY = 'pennywise-react-query-cache'
+const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000
+
+onlineManager.setEventListener((setOnline) =>
+  NetInfo.addEventListener((state) => {
+    if (state.isConnected === false || state.isInternetReachable === false) {
+      setOnline(false)
+    } else if (state.isConnected === true && state.isInternetReachable === true) {
+      setOnline(true)
+    }
+  }),
+)
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      gcTime: CACHE_MAX_AGE,
+      networkMode: 'online',
+      retry: (failureCount, error) =>
+        error instanceof ApiError && error.isNetworkError
+          ? true
+          : failureCount < 2,
+      refetchOnWindowFocus: false,
+    },
+    mutations: {
+      gcTime: CACHE_MAX_AGE,
+    },
+  },
+})
+
+registerTransactionMutationDefaults(queryClient)
+
+export const queryPersister = createAsyncStoragePersister({
+  storage: AsyncStorage,
+  key: CACHE_STORAGE_KEY,
+})
+
+function isPersistableQuery(query: Query) {
+  const rootKey = query.queryKey[0]
+  return (
+    (rootKey === 'transactions' ||
+      rootKey === 'investments' ||
+      rootKey === 'activity') &&
+    query.state.status === 'success'
+  )
+}
+
+function isPausedMutation(mutation: Mutation) {
+  return mutation.state.isPaused
+}
+
+export const persistOptions = {
+  persister: queryPersister,
+  maxAge: CACHE_MAX_AGE,
+  buster: CACHE_VERSION,
+  dehydrateOptions: {
+    shouldDehydrateQuery: isPersistableQuery,
+    shouldDehydrateMutation: isPausedMutation,
+  },
+}
+
+export async function clearOfflineData() {
+  queryClient.clear()
+  await queryPersister.removeClient()
+}
+
+export async function resumeOfflineMutations() {
+  await queryClient.resumePausedMutations()
+}
+
+export async function prefetchRecentOfflineData() {
+  const now = new Date()
+  const monthQueries = Array.from({ length: 3 }, (_, offset) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
+    const year = date.getFullYear()
+    const month = date.getMonth() + 1
+    const bounds = monthBounds(year, month)
+    return queryClient.prefetchQuery({
+      queryKey: ['transactions', 'month', year, month],
+      queryFn: () =>
+        api.transactions({
+          from: toIsoDayStart(bounds.from),
+          to: toIsoDayEnd(bounds.to),
+          limit: 100,
+        }),
+    })
+  })
+
+  await Promise.allSettled([
+    ...monthQueries,
+    queryClient.prefetchQuery({
+      queryKey: ['investments'],
+      queryFn: () => api.investments(),
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ['activity'],
+      queryFn: () => api.activity({ page: 1, limit: 50 }),
+    }),
+  ])
+}

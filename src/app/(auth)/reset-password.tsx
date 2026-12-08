@@ -18,6 +18,7 @@ import * as z from 'zod'
 import { useRouter, useLocalSearchParams } from 'expo-router'
 
 import { api } from '@/api/client'
+import { useOnline } from '@/hooks/useOnline'
 import { PaperCard, InkButton, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -39,6 +40,7 @@ interface ResetPasswordScreenParams {
 
 export default function ResetPasswordScreen() {
   const router = useRouter()
+  const isOnline = useOnline()
   const { email: emailParam } = useLocalSearchParams() as ResetPasswordScreenParams
 
   const [sending, setSending] = useState(false)
@@ -158,6 +160,11 @@ export default function ResetPasswordScreen() {
                 gap: spacing.md,
               }}
             >
+              {!isOnline ? (
+                <StickyNote label="offline" tone="warn">
+                  Resetting your password requires an internet connection.
+                </StickyNote>
+              ) : null}
               {notice ? (
                 <StickyNote label="a note from the ledger" tone="info">
                   {notice}
@@ -373,7 +380,7 @@ export default function ResetPasswordScreen() {
                 <InkButton
                   variant="primary"
                   onPress={() => handleSubmit(onSubmit)()}
-                  disabled={sending}
+                  disabled={sending || !isOnline}
                 >
                   {sending ? 'Resetting…' : 'Reset password'}
                 </InkButton>

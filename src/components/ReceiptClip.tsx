@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker'
 
 import { ApiError, api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
+import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
 import { InkButton } from './InkButton'
 import { PaperCard } from './PaperCard'
@@ -30,6 +31,7 @@ interface ReceiptClipProps {
 
 export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   const { display, options } = useCurrency()
+  const isOnline = useOnline()
   const [cameraPermission, requestCameraPermission] = useCameraPermissions()
   const [cameraReady, setCameraReady] = useState(false)
   const [available, setAvailable] = useState<boolean | null>(null)
@@ -53,6 +55,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   }
 
   useEffect(() => {
+    if (!isOnline) return
+
     let cancelled = false
 
     api
@@ -74,7 +78,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isOnline])
 
   const reset = useCallback(() => {
     setPreview(null)
@@ -86,6 +90,10 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   /** Shared handler: validate size, show preview, send to backend parser. */
   const processImage = useCallback(
     async (dataUrl: string, source: 'camera' | 'gallery') => {
+      if (!isOnline) {
+        setError('Receipt reading requires an internet connection.')
+        return
+      }
       const fileSize = (dataUrl.length * 3) / 4
       console.info('[Pennywise][receipt] image ready for validation', {
         source,
@@ -148,7 +156,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         setReading(false)
       }
     },
-    [hint, onParsed],
+    [hint, isOnline, onParsed],
   )
 
   /** Pick an existing photo from the device gallery. */
@@ -291,6 +299,11 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
             prefill, saving — is real. Set OPENAI_API_KEY to switch it on.
           </StickyNote>
         ) : null}
+        {!isOnline ? (
+          <StickyNote label="offline" tone="warn">
+            Receipt scanning and reading need an internet connection.
+          </StickyNote>
+        ) : null}
 
         {available === false ? (
           <StickyNote label="not set up yet" tone="warn">
@@ -337,7 +350,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
           <InkButton
             variant="primary"
             onPress={() => void capturePhoto()}
-            disabled={reading || available === false || cameraPermanentlyDenied}
+            disabled={!isOnline || reading || available === false || cameraPermanentlyDenied}
             style={{ flexGrow: 1 }}
           >
             {reading
@@ -349,7 +362,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
 
           <InkButton
             onPress={() => void pickFromGallery()}
-            disabled={reading || available === false}
+            disabled={!isOnline || reading || available === false}
             style={{ flexGrow: 1 }}
           >
             Choose from gallery

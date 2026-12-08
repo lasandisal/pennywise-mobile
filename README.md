@@ -35,11 +35,9 @@ App opens → RootLayout → SafeAreaProvider → QueryClientProvider
     → AuthProvider → CurrencyProvider → MonthProvider → RootNavigator
 ```
 
-- `AuthProvider` checks `expo-secure-store` for a stored access token.
-- If a token exists, it calls `GET /api/auth/me` to validate the session.
-- If the session is valid, the user is signed in automatically and redirected to the **Today (Dashboard)** tab.
-- If no token exists or the session is expired, the user is shown the **Auth screens** (Login / Register).
-- If an authenticated request cannot refresh an expired token, the app clears the session and query cache and returns to Login.
+- `AuthProvider` restores the saved account profile and tokens from `expo-secure-store` without requiring a network request.
+- Authenticated requests refresh expired access tokens when possible. A rejected/invalid session clears the account and returns to Login; network errors do not sign the user out.
+- If no saved session exists, the user is shown the **Auth screens** (Login / Register).
 - While the session is being restored, a loading spinner is shown.
 
 ### 2. Authentication Flow
@@ -88,6 +86,7 @@ The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management scr
   - **Correct it** — Opens the entry in the New Entry screen pre-filled with existing values for editing.
   - **Archive entry** — Removes the entry from active totals; use **Archived · Restore** to browse archived entries and restore one.
 - **Undo** — Briefly available after archiving an entry.
+- **Offline** — Cached entries remain available; creates, edits, and archives are queued in order and marked while waiting to sync.
 - **Pull-to-refresh** to reload data.
 
 ### 5. Activity — Read-Only History
@@ -184,7 +183,7 @@ Every request automatically:
 | `/auth/resend-verification` | POST | Resend verification code |
 | `/auth/reset-password` | POST | Reset password with code |
 | `/transactions` | GET | List transactions (with filters) |
-| `/transactions` | POST | Create a new transaction |
+| `/transactions` | POST | Create a transaction; mobile sends `clientId` for idempotent retries |
 | `/transactions/:id` | PATCH | Update an existing transaction |
 | `/transactions/:id` | DELETE | Archive a transaction |
 | `/transactions?archived=true` | GET | List archived transactions |
@@ -453,6 +452,12 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 | Web (development) | `localStorage` | Convenience only — not for production |
 
 **Auth strategy:** JWT access token (short-lived) + rotating refresh token. If a refresh token is reused (stolen), the backend revokes **all** sessions for that user — a stolen token cannot be used to hijack the account indefinitely.
+
+The app persists only transaction, holding, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens and the saved account profile remain in SecureStore. Transaction writes are serialized and can be replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
+
+Login, registration, verification codes, password recovery, receipt parsing, and voice parsing require an internet connection.
+
+New native modules require a new development build. Run `npx expo run:android` / `npx expo run:ios`, or create a development build with EAS before testing offline on a device.
 
 ---
 

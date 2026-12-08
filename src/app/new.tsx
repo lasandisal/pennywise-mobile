@@ -22,15 +22,22 @@ import { Controller, useForm, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import * as Crypto from 'expo-crypto'
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 
-import { ApiError, api } from '@/api/client'
+import { ApiError } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
+import { useOnline } from '@/hooks/useOnline'
+import type {
+  QueuedCreateVariables,
+  QueuedUpdateVariables,
+} from '@/offline/transactions'
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   type ReceiptDraft,
+  type Transaction,
   type TransactionType,
 } from '@/types'
 import { fromMinor, isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
@@ -65,7 +72,6 @@ const schema = z.object({
 })
 
 type FormData = z.infer<typeof schema>
-type SaveVariables = { data: FormData; allowDuplicate: boolean }
 
 function pickParam(val: string | string[] | undefined): string | undefined {
   return Array.isArray(val) ? val[0] : val
@@ -80,6 +86,7 @@ export default function NewEntryScreen() {
 
   const params = useLocalSearchParams<{
     id?: string | string[]
+    clientId?: string | string[]
     type?: string | string[]
     amount?: string | string[]
     currency?: string | string[]
@@ -90,6 +97,8 @@ export default function NewEntryScreen() {
   }>()
 
   const editId = pickParam(params.id)
+  const entryClientId = pickParam(params.clientId)
+  const isOnline = useOnline()
   const initialType: TransactionType =
     pickParam(params.type) === 'income' ? 'income' : 'expense'
   const initialCurrency = toCurrencyCode(pickParam(params.currency) ?? display)
@@ -137,75 +146,135 @@ export default function NewEntryScreen() {
     },
   })
 
-  const saveMutation = useMutation({
-    mutationFn: ({ data, allowDuplicate }: SaveVariables) => {
-      const payload = {
-        type: data.type,
-        amountMinor: toMinor(Number(data.amount)),
-        currency: data.currency,
-        category: data.category,
-        description: data.description?.trim() || undefined,
-        date: new Date(`${data.date}T${data.time}`).toISOString(),
-      }
-      console.info('[Pennywise][entry] save request started', {
-        operation: editId ? 'update' : 'create',
-        type: payload.type,
-        category: payload.category,
-        currency: payload.currency,
-        hasDescription: Boolean(payload.description),
-      })
-      return editId
-        ? api.updateTransaction(editId, payload)
-        : api.createTransaction(payload, {
-            dayStart: toIsoDayStart(new Date(`${data.date}T12:00:00`)),
-            dayEnd: toIsoDayEnd(new Date(`${data.date}T12:00:00`)),
-            allowDuplicate,
-          })
-    },
-    onSuccess: (response) => {
-      console.info('[Pennywise][entry] save request completed', {
-        type: response.data.type,
-        category: response.data.category,
-        currency: response.data.currency,
-      })
+  const createMutation = useMutation<
+    { data: Transaction },
+    Error,
+    QueuedCreateVariables & { queued: boolean }
+  >({
+    mutationKey: ['transactions', 'create'],
+  })
+  const updateMutation = useMutation<
+    { data: Transaction },
+    Error,
+    QueuedUpdateVariables
+  >({
+    mutationKey: ['transactions', 'update'],
+  })
+
+  const savePending = createMutation.isPending || updateMutation.isPending
+  const activeSaveIsSuccess = editId
+    ? updateMutation.isSuccess
+    : createMutation.isSuccess
+  const activeSaveIsError = editId
+    ? updateMutation.isError
+    : createMutation.isError
+  const activeSaveError = editId ? updateMutation.error : createMutation.error
+  const activeSaveVariables = editId
+    ? updateMutation.variables
+    : createMutation.variables
+  const createEntry = createMutation.mutate
+
+  useEffect(() => {
+    if (activeSaveIsSuccess) {
       void queryClient.invalidateQueries({ queryKey: ['transactions'] })
       void queryClient.invalidateQueries({ queryKey: ['activity'] })
       router.back()
-    },
-    onError: (caught, variables) => {
-      console.error('[Pennywise][entry] save request failed', {
-        status: caught instanceof ApiError ? caught.status : undefined,
-        requestId: caught instanceof ApiError ? caught.requestId : undefined,
-        errorName: caught instanceof Error ? caught.name : undefined,
-        message: caught instanceof Error ? caught.message : String(caught),
-      })
-      if (
-        !editId &&
-        !variables.allowDuplicate &&
-        caught instanceof ApiError &&
-        caught.status === 409
-      ) {
-        Alert.alert('Possible duplicate entry', caught.message, [
-          { text: 'Keep editing', style: 'cancel' },
-          {
-            text: 'Add anyway',
-            onPress: () =>
-              saveMutation.mutate({ ...variables, allowDuplicate: true }),
-          },
-        ])
-        return
-      }
-      setSubmitError(
-        caught instanceof Error
-          ? caught.message
-          : 'The entry could not be saved. Please try again.',
-      )
-    },
-  })
+    }
+  }, [activeSaveIsSuccess, queryClient, router])
+
+  useEffect(() => {
+    if (!activeSaveIsError || !activeSaveError) return
+
+    const caught = activeSaveError
+    console.error('[Pennywise][entry] save request failed', {
+      status: caught instanceof ApiError ? caught.status : undefined,
+      requestId: caught instanceof ApiError ? caught.requestId : undefined,
+      errorName: caught instanceof Error ? caught.name : undefined,
+      message: caught instanceof Error ? caught.message : String(caught),
+    })
+
+    const variables = activeSaveVariables
+    if (
+      !editId &&
+      variables &&
+      'queued' in variables &&
+      !variables.queued &&
+      !variables.duplicateCheck.allowDuplicate &&
+      caught instanceof ApiError &&
+      caught.status === 409
+    ) {
+      Alert.alert('Possible duplicate entry', caught.message, [
+        { text: 'Keep editing', style: 'cancel' },
+        {
+          text: 'Add anyway',
+          onPress: () =>
+            createEntry({
+              ...variables,
+              duplicateCheck: {
+                ...variables.duplicateCheck,
+                allowDuplicate: true,
+              },
+            }),
+        },
+      ])
+      return
+    }
+  }, [
+    activeSaveError,
+    activeSaveIsError,
+    activeSaveVariables,
+    createEntry,
+    editId,
+  ])
+  const displayedSubmitError =
+    submitError ??
+    (activeSaveError instanceof Error
+      ? activeSaveError.message
+      : activeSaveIsError
+        ? 'The entry could not be saved. Please try again.'
+        : null)
 
   const onSubmit = (data: FormData) => {
     setSubmitError(null)
-    saveMutation.mutate({ data, allowDuplicate: false })
+    const input = {
+      type: data.type,
+      amountMinor: toMinor(Number(data.amount)),
+      currency: data.currency,
+      category: data.category,
+      description: data.description?.trim() || undefined,
+      date: new Date(`${data.date}T${data.time}`).toISOString(),
+    }
+    console.info('[Pennywise][entry] save request started', {
+      operation: editId ? 'update' : 'create',
+      type: input.type,
+      category: input.category,
+      currency: input.currency,
+      hasDescription: Boolean(input.description),
+    })
+
+    if (editId) {
+      updateMutation.mutate({
+        id: editId,
+        clientId: entryClientId,
+        input,
+      })
+      if (!isOnline) router.back()
+      return
+    }
+
+    const clientId = Crypto.randomUUID()
+    createMutation.mutate({
+      queued: !isOnline,
+      clientId,
+      input,
+      duplicateCheck: {
+        dayStart: toIsoDayStart(new Date(`${data.date}T12:00:00`)),
+        dayEnd: toIsoDayEnd(new Date(`${data.date}T12:00:00`)),
+        allowDuplicate: false,
+      },
+    })
+
+    if (!isOnline) router.back()
   }
 
   const onInvalid = (formErrors: FieldErrors<FormData>) => {
@@ -292,6 +361,13 @@ export default function NewEntryScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl }}
       >
+        {!isOnline ? (
+          <StickyNote label="offline entry" tone="info">
+            Entries are saved on this device and sync when you reconnect. Receipt
+            scanning and voice parsing need an internet connection.
+          </StickyNote>
+        ) : null}
+
         {!editId ? (
           <PaperCard style={{ padding: spacing.md, gap: spacing.sm }}>
             <Text
@@ -309,6 +385,7 @@ export default function NewEntryScreen() {
                 return (
                   <Pressable
                     key={item.key}
+                    disabled={item.key !== 'manual' && !isOnline}
                     onPress={() => setMode(item.key)}
                     style={{
                       flex: 1,
@@ -330,6 +407,7 @@ export default function NewEntryScreen() {
                         fontSize: 12,
                         textAlign: 'center',
                         color: active ? colors.rustText : `${colors.inkSoft}b3`,
+                        opacity: item.key !== 'manual' && !isOnline ? 0.45 : 1,
                         fontFamily: fonts.systemBody,
                       }}
                     >
@@ -687,9 +765,9 @@ export default function NewEntryScreen() {
             />
           </View>
 
-          {submitError ? (
+          {displayedSubmitError ? (
             <StickyNote label="it did not work" tone="warn">
-              {submitError}
+              {displayedSubmitError}
             </StickyNote>
           ) : null}
 
@@ -697,18 +775,18 @@ export default function NewEntryScreen() {
             <InkButton
               variant="primary"
               onPress={() => void handleSubmit(onSubmit, onInvalid)()}
-              disabled={saveMutation.isPending}
+              disabled={savePending}
               style={{ flex: 1 }}
             >
-              {saveMutation.isPending
-                ? 'Saving…'
+              {savePending
+                ? isOnline ? 'Saving…' : 'Waiting to sync…'
                 : editId
                   ? 'Save correction'
                   : 'Add to the ledger'}
             </InkButton>
             <InkButton
               onPress={() => router.back()}
-              disabled={saveMutation.isPending}
+              disabled={savePending}
             >
               Cancel
             </InkButton>
