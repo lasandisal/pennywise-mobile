@@ -158,17 +158,15 @@ export default function TransactionsScreen() {
   })
   const runRestore = restoreMutation.mutate
 
-  const showUndo = useCallback((entry: Transaction, startTimer: boolean) => {
+  const showUndo = useCallback((entry: Transaction) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     setUndoEntry(entry)
-    undoTimerRef.current = startTimer
-      ? setTimeout(() => {
-          setUndoEntry((current) =>
-            current?._id === entry._id ? null : current,
-          )
-          undoTimerRef.current = null
-        }, 8000)
-      : null
+    undoTimerRef.current = setTimeout(() => {
+      setUndoEntry((current) =>
+        current?._id === entry._id ? null : current,
+      )
+      undoTimerRef.current = null
+    }, 8000)
   }, [])
 
   const restoreEntry = useCallback(
@@ -216,6 +214,12 @@ export default function TransactionsScreen() {
     },
     [],
   )
+
+  useEffect(() => {
+    if (!restoreNotice) return
+    const timeout = setTimeout(() => setRestoreNotice(null), 3000)
+    return () => clearTimeout(timeout)
+  }, [restoreNotice])
 
   const categories = useMemo(
     () =>
@@ -471,13 +475,16 @@ export default function TransactionsScreen() {
                     setPendingDelete(null)
                     setActionError(null)
                     setRestoreNotice(null)
-                    if (!isOnline) showUndo(item, false)
+                    const archivedOffline = !isOnline
+                    if (archivedOffline) showUndo(item)
                     archiveMutation.mutate(variables, {
                       onSuccess: (_data, completedVariables) => {
                         setPendingDelete(null)
                         setActionError(null)
                         setRestoreNotice(null)
-                        showUndo(completedVariables.previous, true)
+                        if (!archivedOffline) {
+                          showUndo(completedVariables.previous)
+                        }
                       },
                       onError: (caught) => {
                         setUndoEntry((current) =>
@@ -879,23 +886,13 @@ export default function TransactionsScreen() {
               }}
             >
               <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
-                {!isOnline && archiveMutation.isPending
-                  ? 'Entry archived locally. You can undo it now or let it sync later.'
-                  : 'Entry archived. You can undo this for a few seconds.'}
+                Entry archived. Undo is available for 8 seconds.
               </Text>
               <InkButton
                 variant="primary"
                 onPress={() => restoreEntry(undoEntry, true)}
-                disabled={
-                  restoreMutation.isPending ||
-                  (archiveMutation.isPending && isOnline)
-                }
               >
-                {restoreMutation.isPending
-                  ? isOnline
-                    ? 'Undoing…'
-                    : 'Waiting to sync…'
-                  : 'Undo'}
+                Undo
               </InkButton>
             </View>
           </PaperCard>
