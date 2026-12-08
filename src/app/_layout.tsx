@@ -7,6 +7,7 @@
 
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Stack } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import {
   PersistQueryClientProvider,
 } from '@tanstack/react-query-persist-client'
@@ -31,6 +32,7 @@ function RootNavigator() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style={isOnline ? 'dark' : 'light'} />
       {!isOnline ? <OfflineBanner /> : null}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={!!user}>
