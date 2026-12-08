@@ -86,7 +86,7 @@ The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management scr
   - **Correct it** — Opens the entry in the New Entry screen pre-filled with existing values for editing.
   - **Archive entry** — Removes the entry from active totals; use **Archived · Restore** to browse archived entries and restore one.
 - **Undo** — Briefly available after archiving an entry.
-- **Offline** — Cached entries remain available; creates, edits, and archives are queued in order and marked while waiting to sync.
+- **Offline** — Cached entries remain available; creates, edits, archives, restores, and undo actions are queued in order and marked while waiting to sync. The first page of archived entries is prefetched for offline restore; load more while online to cache older pages.
 - **Pull-to-refresh** to reload data.
 
 ### 5. Activity — Read-Only History
@@ -453,7 +453,7 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 
 **Auth strategy:** JWT access token (short-lived) + rotating refresh token. If a refresh token is reused (stolen), the backend revokes **all** sessions for that user — a stolen token cannot be used to hijack the account indefinitely.
 
-The app persists only transaction, holding, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens and the saved account profile remain in SecureStore. Transaction writes are serialized and can be replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
+The app persists only transaction, holding, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens and the saved account profile remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and can be replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
 
 Login, registration, verification codes, password recovery, receipt parsing, and voice parsing require an internet connection.
 

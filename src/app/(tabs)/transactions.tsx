@@ -18,7 +18,6 @@ import {
   useMutation,
   useMutationState,
   useQuery,
-  useQueryClient,
 } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 
@@ -26,8 +25,8 @@ import { api } from '@/api/client'
 import { useOnline } from '@/hooks/useOnline'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
-  restoreOptimisticDeletion,
   type QueuedDeleteVariables,
+  type QueuedRestoreVariables,
 } from '@/offline/transactions'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
@@ -66,7 +65,6 @@ export default function TransactionsScreen() {
   const { isBannerVisible } = useConnectionStatus()
   const { money } = useCurrency()
   const { cursor } = useMonth()
-  const queryClient = useQueryClient()
 
   const [allTime, setAllTime] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
@@ -129,39 +127,21 @@ export default function TransactionsScreen() {
 
   const archiveMutation = useMutation<void, Error, QueuedDeleteVariables>({
     mutationKey: ['transactions', 'delete'],
-    onSuccess: async (_data, variables) => {
-      setPendingDelete(null)
-      setActionError(null)
-      setRestoreNotice(null)
-      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-      setUndoEntry(variables.previous)
-      undoTimerRef.current = setTimeout(() => {
-        setUndoEntry((current) =>
-          current?._id === variables.previous._id ? null : current,
-        )
-        undoTimerRef.current = null
-      }, 8000)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
-        queryClient.invalidateQueries({ queryKey: ['activity'] }),
-      ])
-    },
-    onError: (caught, variables) => {
-      // Mutation defaults roll back the cache unless a screen callback overrides them.
-      restoreOptimisticDeletion(queryClient, variables.previous)
-      setActionError(
-        caught instanceof Error ? caught.message : 'Could not archive that entry.',
-      )
-    },
   })
 
-  const pendingClientIds = useMutationState<string | undefined>({
+  const pendingEntryKeys = useMutationState<string[]>({
     filters: { mutationKey: ['transactions'], status: 'pending' },
     select: (mutation) => {
       const variables = mutation.state.variables
-      return variables && typeof variables === 'object' && 'clientId' in variables
-        ? String(variables.clientId)
-        : undefined
+      if (!variables || typeof variables !== 'object') return []
+      const keys: string[] = []
+      if ('id' in variables && typeof variables.id === 'string') {
+        keys.push(variables.id)
+      }
+      if ('clientId' in variables && typeof variables.clientId === 'string') {
+        keys.push(variables.clientId)
+      }
+      return keys
     },
   })
   const pendingDeletes = useMutationState<QueuedDeleteVariables>({
@@ -169,28 +149,66 @@ export default function TransactionsScreen() {
     select: (mutation) => mutation.state.variables as QueuedDeleteVariables,
   })
 
-  const restoreMutation = useMutation({
-    mutationFn: ({ id }: { id: string; fromUndo: boolean }) =>
-      api.restoreTransaction(id),
-    onSuccess: async (_data, variables) => {
-      if (variables.fromUndo) {
+  const restoreMutation = useMutation<
+    { data: Transaction },
+    Error,
+    QueuedRestoreVariables
+  >({
+    mutationKey: ['transactions', 'restore'],
+  })
+  const runRestore = restoreMutation.mutate
+
+  const showUndo = useCallback((entry: Transaction, startTimer: boolean) => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    setUndoEntry(entry)
+    undoTimerRef.current = startTimer
+      ? setTimeout(() => {
+          setUndoEntry((current) =>
+            current?._id === entry._id ? null : current,
+          )
+          undoTimerRef.current = null
+        }, 8000)
+      : null
+  }, [])
+
+  const restoreEntry = useCallback(
+    (entry: Transaction, fromUndo: boolean) => {
+      if (fromUndo) {
         if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
         undoTimerRef.current = null
         setUndoEntry(null)
       }
       setActionError(null)
-      setRestoreNotice('Entry restored to your active Ledger and totals.')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
-        queryClient.invalidateQueries({ queryKey: ['activity'] }),
-      ])
-    },
-    onError: (caught) => {
-      setActionError(
-        caught instanceof Error ? caught.message : 'Could not restore that entry.',
+      setRestoreNotice(
+        isOnline
+          ? null
+          : 'Entry restored locally. It will sync when you reconnect.',
+      )
+      runRestore(
+        {
+          id: entry._id,
+          clientId: entry.clientId,
+          previous: entry,
+          fromUndo,
+        },
+        {
+          onSuccess: (_response, variables) => {
+            if (variables.fromUndo) setUndoEntry(null)
+            setActionError(null)
+            setRestoreNotice('Entry restored to your active Ledger and totals.')
+          },
+          onError: (caught) => {
+            setActionError(
+              caught instanceof Error
+                ? caught.message
+                : 'Could not restore that entry.',
+            )
+          },
+        },
       )
     },
-  })
+    [isOnline, runRestore],
+  )
 
   useEffect(
     () => () => {
@@ -264,7 +282,12 @@ export default function TransactionsScreen() {
           variables.id === item._id ||
           (!!item.clientId && variables.clientId === item.clientId),
       )
-      const actionPending = itemDeletePending || restoreMutation.isPending
+      const itemPending = pendingEntryKeys.some(
+        (keys) =>
+          keys.includes(item._id) ||
+          (!!item.clientId && keys.includes(item.clientId)),
+      )
+      const actionPending = itemDeletePending || itemPending
 
       return (
         <PaperCard
@@ -285,8 +308,7 @@ export default function TransactionsScreen() {
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
-                {(item._id.startsWith('local:') ||
-                  (item.clientId && pendingClientIds.includes(item.clientId))) ? (
+                {(item._id.startsWith('local:') || itemPending) ? (
                   <Text
                     accessibilityLabel="Waiting to sync"
                     style={{
@@ -369,11 +391,15 @@ export default function TransactionsScreen() {
               <InkButton
                 variant="primary"
                 onPress={() =>
-                  restoreMutation.mutate({ id: item._id, fromUndo: false })
+                  restoreEntry(item, false)
                 }
-                disabled={actionPending || !isOnline}
+                disabled={actionPending}
               >
-                {restoreMutation.isPending ? 'Restoring…' : 'Restore entry'}
+                {itemPending
+                  ? isOnline
+                    ? 'Restoring…'
+                    : 'Waiting to sync…'
+                  : 'Restore entry'}
               </InkButton>
             </View>
           ) : (
@@ -436,13 +462,35 @@ export default function TransactionsScreen() {
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <InkButton
                   variant="primary"
-                  onPress={() =>
-                    archiveMutation.mutate({
+                  onPress={() => {
+                    const variables = {
                       id: item._id,
                       clientId: item.clientId,
                       previous: item,
+                    }
+                    setPendingDelete(null)
+                    setActionError(null)
+                    setRestoreNotice(null)
+                    if (!isOnline) showUndo(item, false)
+                    archiveMutation.mutate(variables, {
+                      onSuccess: (_data, completedVariables) => {
+                        setPendingDelete(null)
+                        setActionError(null)
+                        setRestoreNotice(null)
+                        showUndo(completedVariables.previous, true)
+                      },
+                      onError: (caught) => {
+                        setUndoEntry((current) =>
+                          current?._id === item._id ? null : current,
+                        )
+                        setActionError(
+                          caught instanceof Error
+                            ? caught.message
+                            : 'Could not archive that entry.',
+                        )
+                      },
                     })
-                  }
+                  }}
                   disabled={itemDeletePending}
                   style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
                 >
@@ -470,10 +518,11 @@ export default function TransactionsScreen() {
       isOnline,
       money,
       openEdit,
-      pendingClientIds,
+      pendingEntryKeys,
       pendingDeletes,
       pendingDelete,
-      restoreMutation,
+      restoreEntry,
+      showUndo,
       showArchived,
     ],
   )
@@ -830,21 +879,23 @@ export default function TransactionsScreen() {
               }}
             >
               <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
-                Entry archived. You can undo this for a few seconds.
+                {!isOnline && archiveMutation.isPending
+                  ? 'Entry archived locally. You can undo it now or let it sync later.'
+                  : 'Entry archived. You can undo this for a few seconds.'}
               </Text>
               <InkButton
                 variant="primary"
-                onPress={() => {
-                  if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-                  undoTimerRef.current = null
-                  restoreMutation.mutate({
-                    id: undoEntry._id,
-                    fromUndo: true,
-                  })
-                }}
-                disabled={restoreMutation.isPending || !isOnline}
+                onPress={() => restoreEntry(undoEntry, true)}
+                disabled={
+                  restoreMutation.isPending ||
+                  (archiveMutation.isPending && isOnline)
+                }
               >
-                {restoreMutation.isPending ? 'Undoing…' : 'Undo'}
+                {restoreMutation.isPending
+                  ? isOnline
+                    ? 'Undoing…'
+                    : 'Waiting to sync…'
+                  : 'Undo'}
               </InkButton>
             </View>
           </PaperCard>

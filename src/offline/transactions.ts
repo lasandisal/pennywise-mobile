@@ -33,6 +33,13 @@ export interface QueuedDeleteVariables {
   previous: Transaction
 }
 
+export interface QueuedRestoreVariables {
+  id: string
+  clientId?: string
+  previous: Transaction
+  fromUndo: boolean
+}
+
 interface TransactionPage {
   items: Transaction[]
   pagination?: Pagination
@@ -148,11 +155,98 @@ function removeTransaction(queryClient: QueryClient, id: string, clientId?: stri
   )
 }
 
-export function restoreOptimisticDeletion(
+function isSameTransaction(
+  item: Transaction,
+  id: string,
+  clientId?: string,
+) {
+  return item._id === id || (!!clientId && item.clientId === clientId)
+}
+
+function adjustPagination(
+  pagination: Pagination | undefined,
+  amount: number,
+): Pagination | undefined {
+  if (!pagination) return pagination
+  const total = Math.max(0, pagination.total + amount)
+  return {
+    ...pagination,
+    total,
+    totalPages: Math.ceil(total / pagination.limit),
+  }
+}
+
+function addArchivedTransaction(
   queryClient: QueryClient,
   transaction: Transaction,
 ) {
-  addTransaction(queryClient, transaction)
+  const queries = queryClient.getQueriesData<InfiniteData<TransactionPage>>({
+    queryKey: ['transactions', 'archived'],
+  })
+  let updatedCache = false
+
+  for (const [queryKey, data] of queries) {
+    if (!data) continue
+    updatedCache = true
+    const alreadyArchived = data.pages.some((page) =>
+      page.items.some((item) =>
+        isSameTransaction(item, transaction._id, transaction.clientId),
+      ),
+    )
+    if (alreadyArchived) continue
+
+    const pages = data.pages.map((page, index) => ({
+      ...page,
+      items: index === 0 ? [transaction, ...page.items] : page.items,
+      pagination: adjustPagination(page.pagination, 1),
+    }))
+    queryClient.setQueryData(queryKey, {
+      ...data,
+      pages,
+    })
+  }
+
+  if (!updatedCache) {
+    queryClient.setQueryData<InfiniteData<TransactionPage>>(
+      ['transactions', 'archived'],
+      {
+        pages: [
+          {
+            items: [transaction],
+            pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+          },
+        ],
+        pageParams: [1],
+      },
+    )
+  }
+}
+
+function removeArchivedTransaction(
+  queryClient: QueryClient,
+  id: string,
+  clientId?: string,
+) {
+  for (const [queryKey, data] of queryClient.getQueriesData<
+    InfiniteData<TransactionPage>
+  >({ queryKey: ['transactions', 'archived'] })) {
+    if (!data) continue
+    const exists = data.pages.some((page) =>
+      page.items.some((item) => isSameTransaction(item, id, clientId)),
+    )
+    if (!exists) continue
+
+    queryClient.setQueryData(queryKey, {
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        items: page.items.filter(
+          (item) => !isSameTransaction(item, id, clientId),
+        ),
+        pagination: adjustPagination(page.pagination, -1),
+      })),
+    })
+  }
 }
 
 function findCachedTransaction(
@@ -343,15 +437,54 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
       ...mutationOptions,
       mutationFn: ({ id, clientId }) =>
         api.deleteTransaction(getServerId(queryClient, id, clientId)),
-      onMutate: async ({ id, clientId }) => {
+      onMutate: async ({ id, clientId, previous }) => {
         await queryClient.cancelQueries({ queryKey: ['transactions'] })
         removeTransaction(queryClient, id, clientId)
+        addArchivedTransaction(queryClient, {
+          ...previous,
+          archivedAt: new Date().toISOString(),
+        })
       },
       onSuccess: () => {
         void invalidateViews()
       },
       onError: (_error, variables) => {
+        removeArchivedTransaction(queryClient, variables.id, variables.clientId)
         addTransaction(queryClient, variables.previous)
+      },
+    },
+  )
+
+  queryClient.setMutationDefaults<
+    { data: Transaction },
+    Error,
+    QueuedRestoreVariables,
+    void
+  >(
+    ['transactions', 'restore'],
+    {
+      ...mutationOptions,
+      mutationFn: ({ id, clientId }) =>
+        api.restoreTransaction(getServerId(queryClient, id, clientId)),
+      onMutate: async ({ id, clientId, previous }) => {
+        await queryClient.cancelQueries({ queryKey: ['transactions'] })
+        removeArchivedTransaction(queryClient, id, clientId)
+        addTransaction(queryClient, { ...previous, archivedAt: null })
+      },
+      onSuccess: (response, variables) => {
+        removeArchivedTransaction(queryClient, variables.id, variables.clientId)
+        replaceTransaction(
+          queryClient,
+          variables.id,
+          response.data,
+          variables.clientId,
+        )
+        void invalidateViews()
+      },
+      onError: (_error, variables) => {
+        removeTransaction(queryClient, variables.id, variables.clientId)
+        addArchivedTransaction(queryClient, variables.previous)
+        void invalidateViews()
       },
     },
   )

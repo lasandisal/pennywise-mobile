@@ -104,6 +104,20 @@ export async function prefetchRecentOfflineData() {
 
   await Promise.allSettled([
     ...monthQueries,
+    queryClient.prefetchInfiniteQuery({
+      queryKey: ['transactions', 'archived'],
+      initialPageParam: 1,
+      queryFn: ({ pageParam }) =>
+        api.transactions({
+          archived: true,
+          page: pageParam,
+          limit: 100,
+        }),
+      getNextPageParam: (lastPage) =>
+        lastPage.pagination.page < lastPage.pagination.totalPages
+          ? lastPage.pagination.page + 1
+          : undefined,
+    }),
     queryClient.prefetchQuery({
       queryKey: ['investments'],
       queryFn: () => api.investments(),
