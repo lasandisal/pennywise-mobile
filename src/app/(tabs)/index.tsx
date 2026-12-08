@@ -9,7 +9,6 @@ import { useMemo } from 'react'
 import {
   RefreshControl,
   ScrollView,
-  StatusBar,
   Text,
   TouchableOpacity,
   View,
@@ -22,6 +21,7 @@ import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
+import { useOnline } from '@/hooks/useOnline'
 import { EmptyState, MonthStepper, PaperCard, Stamp, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import {
@@ -36,6 +36,7 @@ import { summariseConverted } from '@/utils/stats'
 export default function DashboardScreen() {
   const router = useRouter()
   const { user } = useAuth()
+  const isOnline = useOnline()
   const { convert, money, format } = useCurrency()
   const { cursor } = useMonth()
 
@@ -98,9 +99,7 @@ export default function DashboardScreen() {
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
-      <StatusBar barStyle="dark-content" />
-
+    <SafeAreaView edges={isOnline ? ['top'] : []} style={{ flex: 1, backgroundColor: colors.parchment }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{

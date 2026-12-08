@@ -6,7 +6,6 @@
 import { useMemo } from 'react'
 import {
   FlatList,
-  StatusBar,
   Text,
   View,
 } from 'react-native'
@@ -15,6 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { api } from '@/api/client'
 import { useAuth } from '@/context/AuthContext'
+import { useOnline } from '@/hooks/useOnline'
 import { EmptyState, PaperCard, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import { formatDateTime } from '@/utils/formatDate'
@@ -74,6 +74,7 @@ const TONE_COLOR: Record<'sage' | 'rust' | 'dusty', string> = {
 
 export default function ActivityScreen() {
   const { user } = useAuth()
+  const isOnline = useOnline()
 
   const {
     data,
@@ -113,9 +114,7 @@ export default function ActivityScreen() {
   )
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
-      <StatusBar barStyle="dark-content" />
-
+    <SafeAreaView edges={isOnline ? ['top'] : []} style={{ flex: 1, backgroundColor: colors.parchment }}>
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: colors.inkSoft }}>

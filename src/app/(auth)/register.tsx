@@ -11,7 +11,6 @@ import {
   ScrollView,
   View,
   Text,
-  StatusBar,
   TextInput,
 } from 'react-native'
 import { useForm, Controller } from 'react-hook-form'
@@ -74,7 +73,6 @@ export default function RegisterScreen() {
 
   return (
     <Fragment>
-      <StatusBar barStyle="auto" />
       <KeyboardAvoidingView
         behavior="padding"
         style={{ flex: 1, backgroundColor: colors.parchment }}

@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   Pressable,
-  StatusBar,
   Text,
   TextInput,
   TouchableOpacity,
@@ -750,8 +749,7 @@ export default function TransactionsScreen() {
   )
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView edges={isOnline ? ['top', 'bottom'] : ['bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
 
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

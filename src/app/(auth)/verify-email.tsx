@@ -8,7 +8,6 @@ import {
   ScrollView,
   View,
   Text,
-  StatusBar,
   TextInput,
   Platform,
 } from 'react-native'
@@ -112,7 +111,6 @@ export default function VerifyEmailScreen() {
 
   return (
     <Fragment>
-      <StatusBar barStyle="auto" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

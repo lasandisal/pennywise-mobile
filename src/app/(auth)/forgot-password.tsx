@@ -8,7 +8,6 @@ import {
   ScrollView,
   View,
   Text,
-  StatusBar,
   TextInput,
   Platform,
 } from 'react-native'
@@ -72,7 +71,6 @@ export default function ForgotPasswordScreen() {
 
   return (
     <Fragment>
-      <StatusBar barStyle="auto" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

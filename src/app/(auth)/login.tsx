@@ -5,7 +5,6 @@ import {
   ScrollView,
   View,
   Text,
-  StatusBar,
   TextInput,
   Platform,
   useWindowDimensions,
@@ -61,7 +60,6 @@ export default function LoginScreen() {
 
   return (
     <Fragment>
-      <StatusBar barStyle="auto" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

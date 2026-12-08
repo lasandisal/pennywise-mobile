@@ -8,13 +8,13 @@ import {
   ScrollView,
   View,
   Text,
-  StatusBar,
   TouchableOpacity,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { useCurrency } from '@/context/CurrencyContext'
 import { useAuth } from '@/context/AuthContext'
+import { useOnline } from '@/hooks/useOnline'
 import { PaperCard, InkButton, StickyNote } from '@/components'
 import { colors, fonts, spacing } from '@/theme/native'
 import type { CurrencyCode } from '@/utils/money'
@@ -22,6 +22,7 @@ import type { CurrencyCode } from '@/utils/money'
 export default function SettingsScreen() {
   const { display, setDisplay, options, base, rates } = useCurrency()
   const { user, logout } = useAuth()
+  const isOnline = useOnline()
   const [currencyError, setCurrencyError] = useState<string | null>(null)
   const [savingCurrency, setSavingCurrency] = useState(false)
 
@@ -42,8 +43,7 @@ export default function SettingsScreen() {
   )
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
-      <StatusBar barStyle="dark-content" />
+    <SafeAreaView edges={isOnline ? ['top'] : []} style={{ flex: 1, backgroundColor: colors.parchment }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}

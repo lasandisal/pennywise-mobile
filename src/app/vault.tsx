@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Pressable,
-  StatusBar,
   Text,
   TouchableOpacity,
   View,
@@ -15,6 +14,7 @@ import { InvestmentForm } from '@/components/InvestmentForm'
 import { VaultPage } from '@/components/VaultPage'
 import { InkButton, StickyNote } from '@/components'
 import { useAuth } from '@/context/AuthContext'
+import { useOnline } from '@/hooks/useOnline'
 import { colors, fonts, spacing } from '@/theme/native'
 import type {
   CreateInvestmentInput,
@@ -34,6 +34,7 @@ export default function VaultScreen() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const isOnline = useOnline()
   const [showArchived, setShowArchived] = useState(false)
   const [formMode, setFormMode] = useState<FormMode | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -168,9 +169,9 @@ export default function VaultScreen() {
 
   return (
     <SafeAreaView
+      edges={isOnline ? undefined : ['left', 'right', 'bottom']}
       style={{ flex: 1, backgroundColor: colors.parchment }}
     >
-      <StatusBar barStyle="dark-content" />
       <View
         style={{
           paddingHorizontal: spacing.lg,
