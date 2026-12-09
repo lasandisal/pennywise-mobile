@@ -1,22 +1,25 @@
 /**
- * Settings — display currency and the signed-in reader's details.
- * Mirrors the web app's SettingsPage.
+ * Settings — preferences and the signed-in reader's details.
  */
 
 import { useCallback, useState } from 'react'
-import {
-  ScrollView,
-  View,
-  Text,
-  TouchableOpacity,
-} from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { useCurrency } from '@/context/CurrencyContext'
 import { useAuth } from '@/context/AuthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
-import { PaperCard, InkButton, StickyNote } from '@/components'
-import { colors, fonts, spacing } from '@/theme/native'
+import {
+  AppText,
+  InkButton,
+  PaperCard,
+  Stamp,
+  StickyNote,
+} from '@/components'
+import { PageHeader, SectionHeader, DashedRule } from '@/components/SectionHeader'
+import { Icon } from '@/components/Icons'
+import { PaperTexture } from '@/components/PaperTexture'
+import { colors, fonts, layout, spacing } from '@/theme/native'
 import type { CurrencyCode } from '@/utils/money'
 
 export default function SettingsScreen() {
@@ -42,215 +45,244 @@ export default function SettingsScreen() {
     [display, setDisplay],
   )
 
+  const initial = (user?.name ?? 'P').trim().charAt(0).toUpperCase()
+  const rate = rates[display].toLocaleString('en-US', { maximumFractionDigits: 4 })
+
   return (
-    <SafeAreaView edges={isBannerVisible ? [] : ['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView
+      edges={isBannerVisible ? [] : ['top']}
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+    >
+      <PaperTexture />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          ...layout.contentWidth,
+          padding: layout.screenPadding,
+          paddingBottom: layout.bottomInset,
+          gap: layout.cardGap,
+        }}
       >
-        <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 20,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            Display currency
-          </Text>
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-              marginTop: 2,
-            }}
-          >
-            Choose how amounts are shown across your pages
-          </Text>
+        <PageHeader
+          eyebrow="The back pages"
+          title="The Keeper"
+          subtitle="how this journal is kept"
+          right={<Stamp tone="gold">{user?.role ?? 'reader'}</Stamp>}
+        />
 
-          <View
-            style={{
-              marginTop: spacing.md,
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              gap: spacing.sm,
-            }}
-          >
+        {/* ── Keeper card ───────────────────────────────────────── */}
+        <PaperCard
+          layered
+          tape="rose"
+          tapePosition="top-right"
+          tapeLabel="owner"
+          style={{ padding: spacing.xl, gap: spacing.md }}
+        >
+          <View style={styles.profileRow}>
+            <View style={styles.monogram}>
+              <Text style={styles.monogramText}>{initial}</Text>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label">This ledger belongs to</AppText>
+              <AppText variant="title" numberOfLines={1}>
+                {user?.name ?? 'Keeper'}
+              </AppText>
+              <AppText variant="bodySmall" numberOfLines={1}>
+                {user?.email}
+              </AppText>
+            </View>
+            <Icon name="seal" size={34} color={colors.goldInk} strokeWidth={1.3} />
+          </View>
+
+          <DashedRule />
+
+          <View style={styles.profileMetaRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label" tone="sage">
+                Display currency
+              </AppText>
+              <AppText variant="bodySmall" style={{ color: colors.ink }}>
+                {display}
+              </AppText>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label" tone="coffee">
+                Base currency
+              </AppText>
+              <AppText variant="bodySmall" style={{ color: colors.ink }}>
+                {base}
+              </AppText>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label" tone="gold">
+                1 USD buys
+              </AppText>
+              <AppText variant="bodySmall" style={{ color: colors.ink }}>
+                {rate} {display}
+              </AppText>
+            </View>
+          </View>
+        </PaperCard>
+
+        {/* ── Currency ──────────────────────────────────────────── */}
+        <PaperCard
+          tape="gold"
+          tapePosition="top-left"
+          tapeLabel="preferences"
+          style={{ padding: spacing.xl, gap: spacing.md }}
+        >
+          <SectionHeader
+            title="Display currency"
+            caption="choose how amounts are shown across your pages"
+          />
+
+          <View style={{ gap: spacing.sm }}>
             {(Object.keys(options) as CurrencyCode[]).map((code) => {
               const option = options[code]
               const selected = code === display
               return (
-                <TouchableOpacity
+                <Pressable
                   key={code}
                   onPress={() => void handleCurrencyPress(code)}
                   disabled={savingCurrency}
-                  style={{
-                    flexGrow: 1,
-                    flexBasis: '46%',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    borderWidth: 2,
-                    borderStyle: 'dashed',
-                    borderColor: selected ? colors.rust : `${colors.ink}25`,
-                    backgroundColor: selected ? `${colors.rust}1a` : `${colors.cream}60`,
-                    padding: spacing.md,
-                    borderRadius: 2,
-                    minWidth: 140,
-                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, disabled: savingCurrency }}
+                  style={({ pressed }) => [
+                    styles.currencyRow,
+                    selected && styles.currencyRowActive,
+                    pressed && { opacity: 0.7 },
+                    savingCurrency && { opacity: 0.6 },
+                  ]}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                    <Text style={{ fontSize: 18, color: colors.inkSoft }}>
+                  <View
+                    style={[
+                      styles.currencySymbol,
+                      selected && { backgroundColor: colors.burgundy, borderColor: colors.burgundy },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.displaySemi,
+                        fontSize: 15,
+                        color: selected ? colors.cream : colors.coffee,
+                      }}
+                    >
                       {option.symbol}
                     </Text>
-                    <View>
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          color: colors.ink,
-                          fontFamily: fonts.systemBody,
-                        }}
-                      >
-                        {code}
-                      </Text>
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          color: `${colors.inkSoft}b3`,
-                          fontFamily: fonts.systemHand,
-                        }}
-                      >
-                        {option.name}
-                      </Text>
-                    </View>
                   </View>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontFamily: fonts.systemHand,
-                      color: selected ? colors.rustText : `${colors.inkSoft}99`,
-                    }}
-                  >
-                    {selected ? '✓ In use' : 'Use'}
-                  </Text>
-                </TouchableOpacity>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <AppText
+                      variant="bodySmall"
+                      style={{
+                        fontFamily: fonts.bodySemi,
+                        fontSize: 13,
+                        color: colors.ink,
+                      }}
+                    >
+                      {code}
+                    </AppText>
+                    <AppText variant="caption">{option.name}</AppText>
+                  </View>
+                  {selected ? (
+                    <Stamp tone="burgundy">in use</Stamp>
+                  ) : (
+                    <AppText variant="caption" tone="faint">
+                      choose
+                    </AppText>
+                  )}
+                </Pressable>
               )
             })}
           </View>
 
           {currencyError ? (
-            <StickyNote label="currency preference not saved" tone="warn">
+            <StickyNote label="preference not saved" tone="warn">
               {currencyError}
             </StickyNote>
           ) : null}
 
-          <View style={{ marginTop: spacing.md }}>
-            <StickyNote label="How this works" tone="info">
-              This changes display only. Existing entries keep their original currency
-              and amount in the database. Changing USD to LKR shows the same entries
-              converted to rupees — it does not rewrite or double-convert them.
-            </StickyNote>
-          </View>
-
-          <View
-            style={{
-              marginTop: spacing.lg,
-              borderTopWidth: 1,
-              borderColor: `${colors.ink}25`,
-              borderStyle: 'dashed',
-              paddingTop: spacing.lg,
-              flexDirection: 'row',
-              gap: spacing.lg,
-            }}
-          >
-            <View style={{ gap: spacing.sm }}>
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 14,
-                  color: colors.dustyText,
-                }}
-              >
-                Base
-              </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: colors.ink,
-                  fontFamily: fonts.systemBody,
-                }}
-              >
-                {base}
-              </Text>
-            </View>
-            <View style={{ gap: spacing.sm }}>
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 14,
-                  color: colors.dustyText,
-                }}
-              >
-                1 USD buys
-              </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: colors.ink,
-                  fontFamily: fonts.systemBody,
-                }}
-              >
-                {rates[display].toLocaleString('en-US', { maximumFractionDigits: 4 })}{' '}
-                {display}
-              </Text>
-            </View>
-          </View>
+          <StickyNote label="how this works" tone="info">
+            This changes display only. Existing entries keep their original currency and
+            amount. Switching {display} to another currency shows the same entries
+            converted — it never rewrites or double-converts them.
+          </StickyNote>
         </PaperCard>
 
-        <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 20,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            The one keeping this ledger
-          </Text>
-          <Text
-            style={{
-              marginTop: 4,
-              fontSize: 16,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-            }}
-          >
-            {user?.name}
-          </Text>
-          <Text style={{ marginTop: 2, fontSize: 13, color: colors.inkSoft }}>
-            {user?.email}
-          </Text>
-
-          <View style={{ marginTop: spacing.lg }}>
-            <InkButton variant="primary" onPress={logout}>
-              Close the ledger
-            </InkButton>
-          </View>
-
-          <Text
-            style={{
-              marginTop: spacing.sm,
-              fontSize: 11,
-              color: `${colors.inkSoft}b3`,
-            }}
-          >
-            Signing out clears the stored token. Your entries stay exactly where they are.
-          </Text>
+        {/* ── Sign out ──────────────────────────────────────────── */}
+        <PaperCard style={{ padding: spacing.xl, gap: spacing.md }}>
+          <SectionHeader title="Close the ledger" caption="leave your pages exactly as they are" />
+          <AppText variant="bodySmall">
+            Signing out clears the stored token on this device. Your entries stay safely in
+            your account.
+          </AppText>
+          <InkButton variant="danger" icon="lock" onPress={logout}>
+            Sign out
+          </InkButton>
         </PaperCard>
+
+        <View style={{ alignItems: 'center', gap: 2, marginTop: spacing.xs }}>
+          <AppText variant="handSmall" tone="faint" align="center">
+            Pennywise · a pocket money journal
+          </AppText>
+          <View style={{ width: 60, height: 1, backgroundColor: colors.ruleStrong, opacity: 0.4 }} />
+          <AppText variant="caption" tone="faint" align="center">
+            version 1.0 · kept with care
+          </AppText>
+        </View>
       </ScrollView>
     </SafeAreaView>
   )
+}
+
+const styles = {
+  profileRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: spacing.lg,
+  },
+  monogram: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.roseTint,
+    borderWidth: 1,
+    borderColor: colors.rose,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  monogramText: {
+    fontFamily: fonts.display,
+    fontSize: 26,
+    lineHeight: 31,
+    color: colors.burgundy,
+  },
+  profileMetaRow: {
+    flexDirection: 'row' as const,
+    gap: spacing.md,
+  },
+  currencyRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 3,
+    backgroundColor: colors.parchment,
+  },
+  currencyRowActive: {
+    borderColor: colors.burgundy,
+    backgroundColor: colors.expenseTint,
+  },
+  currencySymbol: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    backgroundColor: colors.goldTint,
+  },
 }

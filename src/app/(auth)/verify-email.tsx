@@ -1,16 +1,9 @@
 /**
- * Verify email screen — enter the 6-digit code sent after registration.
+ * Verify email — enter the six-digit code sent after registration.
  */
 
-import { useEffect, useState, Fragment } from 'react'
-import {
-  KeyboardAvoidingView,
-  ScrollView,
-  View,
-  Text,
-  TextInput,
-  Platform,
-} from 'react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, View } from 'react-native'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -18,8 +11,9 @@ import { useRouter, useLocalSearchParams } from 'expo-router'
 
 import { api } from '@/api/client'
 import { useOnline } from '@/hooks/useOnline'
-import { PaperCard, InkButton, StickyNote } from '@/components'
-import { colors, fonts, spacing } from '@/theme/native'
+import { AppText, AuthShell, InkButton, StickyNote, TextField } from '@/components'
+import { DashedRule } from '@/components/SectionHeader'
+import { spacing } from '@/theme/native'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address.'),
@@ -36,6 +30,7 @@ export default function VerifyEmailScreen() {
 
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [resendError, setResendError] = useState<string | null>(null)
 
   const {
     control,
@@ -45,16 +40,11 @@ export default function VerifyEmailScreen() {
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      email: emailParam ?? '',
-      code: '',
-    },
+    defaultValues: { email: emailParam ?? '', code: '' },
   })
 
   useEffect(() => {
-    if (emailParam) {
-      setValue('email', emailParam)
-    }
+    if (emailParam) setValue('email', emailParam)
   }, [emailParam, setValue])
 
   const onSubmit = async (data: FormData) => {
@@ -64,7 +54,6 @@ export default function VerifyEmailScreen() {
     try {
       const response = await api.verifyEmail(data.email, data.code)
       setNotice(response.message)
-
       setTimeout(() => {
         void router.replace('/login')
       }, 1500)
@@ -77,15 +66,12 @@ export default function VerifyEmailScreen() {
     }
   }
 
-  const [resendError, setResendError] = useState<string | null>(null)
-
   const resendCode = async () => {
     setSending(true)
     setNotice(null)
     setResendError(null)
 
     const email = getValues('email') || emailParam || ''
-
     if (!email) {
       setNotice('Please enter your email address first.')
       setSending(false)
@@ -110,288 +96,109 @@ export default function VerifyEmailScreen() {
   }
 
   return (
-    <Fragment>
+    <AuthShell
+      title="Verify your ledger"
+      subtitle="one code, then the pages are yours"
+      tape="sage"
+    >
+      {!isOnline ? (
+        <StickyNote label="offline" tone="warn">
+          Email verification needs an internet connection.
+        </StickyNote>
+      ) : null}
+      {notice ? (
+        <StickyNote label="a note from the ledger" tone="info">
+          {notice}
+        </StickyNote>
+      ) : null}
+      {resendError ? (
+        <StickyNote label="resend failed" tone="warn">
+          {resendError}
+        </StickyNote>
+      ) : null}
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{
-          flex: 1,
-          backgroundColor: colors.parchment,
-        }}
+      <Controller
+        control={control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextField
+            label="Email address"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            placeholder="ada@example.com"
+            icon="user"
+            error={errors.email?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="code"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextField
+            label="Six-digit code"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            keyboardType="number-pad"
+            maxLength={6}
+            placeholder="123456"
+            icon="lock"
+            error={errors.code?.message}
+          />
+        )}
+      />
+
+      <InkButton
+        variant="primary"
+        icon="check"
+        onPress={() => handleSubmit(onSubmit)()}
+        disabled={sending || !isOnline}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.xxxl,
+        {sending ? 'Checking…' : 'Confirm code'}
+      </InkButton>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}>
+        <AppText variant="bodySmall" tone="muted">
+          Didn&apos;t receive a code?
+        </AppText>
+        <Pressable
+          onPress={() => {
+            if (!sending && isOnline) void resendCode()
           }}
+          accessibilityRole="button"
+          hitSlop={6}
         >
-          <View
-            style={{
-              width: '100%',
-              maxWidth: 460,
-            }}
+          <AppText
+            variant="handSmall"
+            tone={sending || !isOnline ? 'faint' : 'burgundy'}
+            style={{ textDecorationLine: 'underline', textDecorationStyle: 'dashed' }}
           >
-            {/* Header */}
-            <View
-              style={{
-                alignItems: 'center',
-                marginBottom: spacing.xxl,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                  marginBottom: 8,
-                  textAlign: 'center',
-                }}
-              >
-                ~ a pocket ledger, kept like a diary ~
-              </Text>
+            resend it
+          </AppText>
+        </Pressable>
+      </View>
 
-              <Text
-                style={{
-                  fontFamily: fonts.systemDisplay,
-                  fontSize: 32,
-                  fontWeight: '900',
-                  color: colors.ink,
-                  marginBottom: 8,
-                  textAlign: 'center',
-                }}
-              >
-                Pennywise
-              </Text>
+      <DashedRule />
 
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 20,
-                  color: colors.rustText,
-                  textAlign: 'center',
-                }}
-              >
-                verify your ledger
-              </Text>
-            </View>
-
-            {/* Verification form */}
-            <PaperCard
-              style={{
-                padding: spacing.lg,
-                gap: spacing.md,
-              }}
-            >
-              {!isOnline ? (
-                <StickyNote label="offline" tone="warn">
-                  Email verification requires an internet connection.
-                </StickyNote>
-              ) : null}
-              {notice ? (
-                <StickyNote label="a note from the ledger" tone="info">
-                  {notice}
-                </StickyNote>
-              ) : null}
-
-              <View style={{ gap: spacing.md }}>
-                {/* Email */}
-                <View style={{ gap: spacing.sm }}>
-                  <Text
-                    style={{
-                      fontFamily: fonts.systemHand,
-                      fontSize: 16,
-                      color: colors.dustyText,
-                    }}
-                  >
-                    your email
-                  </Text>
-
-                  <Controller
-                    control={control}
-                    name="email"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <TextInput
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        keyboardType="email-address"
-                        placeholder="ada@example.com"
-                        style={{
-                          borderBottomWidth: 1.5,
-                          borderColor: `${colors.ink}75`,
-                          paddingVertical: 8,
-                          fontSize: 16,
-                          color: colors.ink,
-                          fontFamily: fonts.systemBody,
-                          minHeight: 44,
-                        }}
-                        placeholderTextColor={`${colors.inkSoft}88`}
-                      />
-                    )}
-                  />
-
-                  {errors.email && (
-                    <Text
-                      style={{
-                        fontFamily: fonts.systemHand,
-                        fontSize: 12,
-                        color: colors.rustText,
-                        marginTop: 2,
-                      }}
-                    >
-                      {errors.email.message}
-                    </Text>
-                  )}
-                </View>
-
-                {/* Code */}
-                <View style={{ gap: spacing.sm }}>
-                  <Text
-                    style={{
-                      fontFamily: fonts.systemHand,
-                      fontSize: 16,
-                      color: colors.dustyText,
-                    }}
-                  >
-                    6-digit code
-                  </Text>
-
-                  <Controller
-                    control={control}
-                    name="code"
-                    render={({ field: { onChange, onBlur, value } }) => (
-                      <TextInput
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        placeholder="123456"
-                        style={{
-                          borderBottomWidth: 1.5,
-                          borderColor: `${colors.ink}75`,
-                          paddingVertical: 8,
-                          fontSize: 16,
-                          color: colors.ink,
-                          fontFamily: fonts.systemBody,
-                          minHeight: 44,
-                        }}
-                        placeholderTextColor={`${colors.inkSoft}88`}
-                      />
-                    )}
-                  />
-
-                  {errors.code && (
-                    <Text
-                      style={{
-                        fontFamily: fonts.systemHand,
-                        fontSize: 12,
-                        color: colors.rustText,
-                        marginTop: 2,
-                      }}
-                    >
-                      {errors.code.message}
-                    </Text>
-                  )}
-                </View>
-
-                <InkButton
-                  variant="primary"
-                  onPress={() => handleSubmit(onSubmit)()}
-                  disabled={sending || !isOnline}
-                >
-                  {sending ? 'Verifying…' : 'Confirm code'}
-                </InkButton>
-
-                <View style={{ marginTop: spacing.sm, flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
-                  <Text style={{
-                    fontSize: 13,
-                    color: colors.inkSoft,
-                  }}>
-                    {`Didn't receive a code?`}
-                  </Text>
-                  <Text
-                    onPress={() => {
-                      if (!sending && isOnline) void resendCode()
-                    }}
-                    style={{
-                      fontFamily: fonts.systemHand,
-                      fontSize: 16,
-                      color: sending || !isOnline ? `${colors.rustText}80` : colors.rustText,
-                      textDecorationLine: 'underline',
-                      textDecorationStyle: 'dashed',
-                    }}
-                  >
-                    Resend
-                  </Text>
-                </View>
-              </View>
-
-                {resendError ? (
-                  <StickyNote label="resend failed" tone="warn">
-                    {resendError}
-                  </StickyNote>
-                ) : null}
-
-              {/* Back to login */}
-              <View
-                style={{
-                  marginTop: spacing.lg,
-                  gap: spacing.sm,
-                  alignItems: 'center',
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    color: colors.inkSoft,
-                    textAlign: 'center',
-                  }}
-                >
-                  already have a code?
-                </Text>
-                <Text
-                  onPress={() => router.replace('/login')}
-                  style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 18,
-                    color: colors.rustText,
-                    textDecorationLine: 'underline',
-                    textDecorationStyle: 'dashed',
-                  }}
-                >
-                  sign in instead
-                </Text>
-              </View>
-            </PaperCard>
-
-            {/* Footer */}
-            <View
-              style={{
-                marginTop: spacing.xl,
-                alignItems: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontFamily: fonts.systemHand,
-                  color: `${colors.inkSoft}b3`,
-                  textAlign: 'center',
-                }}
-              >
-                Pennywise: small entries, kept faithfully, add up to a story.
-              </Text>
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Fragment>
+      <Pressable
+        onPress={() => router.replace('/login')}
+        accessibilityRole="link"
+        style={{ alignSelf: 'center', paddingVertical: spacing.xs }}
+      >
+        <AppText
+          variant="handSmall"
+          tone="burgundy"
+          style={{ textDecorationLine: 'underline', textDecorationStyle: 'dashed' }}
+        >
+          sign in instead
+        </AppText>
+      </Pressable>
+    </AuthShell>
   )
 }

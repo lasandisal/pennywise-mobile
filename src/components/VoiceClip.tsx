@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import type {
   ExpoSpeechRecognitionErrorEvent,
   ExpoSpeechRecognitionResultEvent,
@@ -17,10 +17,14 @@ import { ApiError, api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
+import { AppText } from './AppText'
+import { Icon } from './Icons'
 import { InkButton } from './InkButton'
 import { PaperCard } from './PaperCard'
+import { Stamp } from './Stamp'
 import { StickyNote } from './StickyNote'
-import { colors, fonts, spacing } from '@/theme/native'
+import { TextField } from './Controls'
+import { colors, spacing } from '@/theme/native'
 
 type RecordState = 'idle' | 'recording'
 type SpeechModule = typeof import('expo-speech-recognition')['ExpoSpeechRecognitionModule']
@@ -252,28 +256,20 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
   return (
     <View style={{ gap: spacing.md }}>
-      <PaperCard tilt={-0.3} style={{ padding: spacing.lg, gap: spacing.md }}>
-        <View>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 18,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            Speak it in
-          </Text>
-          <Text
-            style={{
-              marginTop: 4,
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}
-          >
-            Say it naturally — &ldquo;I spent 1,500 rupees on dinner last night&rdquo;
-          </Text>
+      <PaperCard
+        tape="sage"
+        tapePosition="top-right"
+        tapeLabel="dictation"
+        style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md }}
+      >
+        <View style={{ gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Icon name="mic" size={18} color={colors.sageInk} />
+            <AppText variant="subtitle">Speak it in</AppText>
+          </View>
+          <AppText variant="handSmall" tone="muted">
+            say it naturally — &ldquo;I spent 1,500 rupees on dinner last night&rdquo;
+          </AppText>
         </View>
 
         {mocked ? (
@@ -304,38 +300,27 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
         ) : null}
 
         {/* Recording controls */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+        <View style={styles.recordingRow}>
           {recordState === 'idle' ? (
             <>
               <InkButton
                 variant="primary"
+                icon="mic"
                 onPress={() => void startListening()}
                 disabled={reading || available === false || !nativeAvailable}
               >
                 Speak
               </InkButton>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: `${colors.inkSoft}b3`,
-                  fontFamily: fonts.systemHand,
-                  flexShrink: 1,
-                }}
-              >
+              <AppText variant="handSmall" tone="muted" style={{ flexShrink: 1 }}>
                 {nativeAvailable ? 'Tap to start speaking' : 'Use the text box below'}
-              </Text>
+              </AppText>
             </>
           ) : (
             <>
-              <Text
-                style={{
-                  fontSize: 16,
-                  color: colors.rustText,
-                  fontFamily: fonts.systemHand,
-                }}
-              >
-                ● listening…
-              </Text>
+              <View style={styles.liveDot} />
+              <AppText variant="handSmall" tone="burgundy" style={{ flex: 1 }}>
+                listening…
+              </AppText>
               <InkButton onPress={stopListening} disabled={reading}>
                 Stop
               </InkButton>
@@ -344,43 +329,23 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
         </View>
 
         {/* Editable transcript / manual sentence box */}
-        <View>
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: colors.dustyText,
-            }}
-          >
-            What you said (or type it)
-          </Text>
-          <TextInput
-            maxLength={1000}
-            value={transcript}
-            onChangeText={(text) => {
-              sessionText.current = text
-              setTranscript(text)
-            }}
-            placeholder="I spent 1,500 rupees on dinner last night"
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 14,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 88,
-              textAlignVertical: 'top',
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            editable={!reading}
-            multiline
-          />
-        </View>
+        <TextField
+          label="What you said (or type it)"
+          maxLength={1000}
+          value={transcript}
+          onChangeText={(text) => {
+            sessionText.current = text
+            setTranscript(text)
+          }}
+          placeholder="I spent 1,500 rupees on dinner last night"
+          editable={!reading}
+          multiline
+        />
 
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <InkButton
             variant="primary"
+            icon="sparkle"
             onPress={() => void parseTranscript(trimmedText)}
             disabled={!isOnline || reading || available === false || !trimmedText}
             style={{ flex: 1 }}
@@ -418,7 +383,27 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
             The amount could not be heard clearly, so it has been left blank for you to fill in.
           </StickyNote>
         ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <AppText variant="caption">nothing is saved until you pin it</AppText>
+          <Stamp tone="sage">spoken</Stamp>
+        </View>
       </PaperCard>
     </View>
   )
+}
+
+const styles = {
+  recordingRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    flexWrap: 'wrap' as const,
+    gap: spacing.sm,
+  },
+  liveDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: colors.burgundy,
+  },
 }

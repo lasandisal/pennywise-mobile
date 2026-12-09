@@ -1,18 +1,12 @@
 /**
- * Register screen — "start your own ledger".
+ * Register — start your own ledger.
  *
  * react-hook-form + Zod validation mirrors the backend's Zod rules. On success the
- * access token is stored and the user is redirected to the dashboard.
+ * access token is stored and the user is sent to email verification.
  */
 
-import { useState, Fragment } from 'react'
-import {
-  KeyboardAvoidingView,
-  ScrollView,
-  View,
-  Text,
-  TextInput,
-} from 'react-native'
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -20,7 +14,8 @@ import { useRouter } from 'expo-router'
 
 import { useAuth } from '@/context/AuthContext'
 import { useOnline } from '@/hooks/useOnline'
-import { PaperCard, InkButton, StickyNote } from '@/components'
+import { AppText, AuthShell, InkButton, StickyNote, TextField } from '@/components'
+import { DashedRule } from '@/components/SectionHeader'
 import { colors, fonts, spacing } from '@/theme/native'
 
 const schema = z.object({
@@ -35,29 +30,16 @@ export default function RegisterScreen() {
   const router = useRouter()
   const { register: createAccount, error } = useAuth()
   const isOnline = useOnline()
-
   const [signingInLocal, setSigningInLocal] = useState(false)
 
-  // const {
-  //   register,
-  //   handleSubmit,
-  //   formState: { errors },
-  // } = useForm<FormData>({
-  //   resolver: zodResolver(schema),
-  // })
-
   const {
-  control,
-  handleSubmit,
-  formState: { errors },
-} = useForm<FormData>({
-  resolver: zodResolver(schema),
-  defaultValues: {
-    name: '',
-    email: '',
-    password: '',
-  },
-})
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { name: '', email: '', password: '' },
+  })
 
   const onSubmit = async (data: FormData) => {
     setSigningInLocal(true)
@@ -72,286 +54,113 @@ export default function RegisterScreen() {
   }
 
   return (
-    <Fragment>
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={{ flex: 1, backgroundColor: colors.parchment }}
+    <AuthShell
+      title="Start your ledger"
+      subtitle="a fresh page, a name, and the first entry"
+      tape="sage"
+    >
+      {!isOnline ? (
+        <StickyNote label="offline" tone="warn">
+          Creating an account needs an internet connection.
+        </StickyNote>
+      ) : null}
+      {error ? (
+        <StickyNote label="that did not work" tone="warn">
+          {error}
+        </StickyNote>
+      ) : null}
+
+      <Controller
+        control={control}
+        name="name"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextField
+            label="What should we call you?"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            autoComplete="name"
+            placeholder="Ada Ledger"
+            icon="pen"
+            error={errors.name?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextField
+            label="Email address"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            placeholder="ada@example.com"
+            icon="user"
+            error={errors.email?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="password"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <TextField
+            label="Password"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            secureTextEntry
+            autoComplete="new-password"
+            placeholder="At least 8 characters"
+            icon="lock"
+            hint="Eight characters or more keeps the ledger secure."
+            error={errors.password?.message}
+          />
+        )}
+      />
+
+      <InkButton
+        variant="primary"
+        icon="plus"
+        onPress={() => handleSubmit(onSubmit)()}
+        disabled={signingInLocal || !isOnline}
+        style={{ marginTop: spacing.xs }}
       >
-        <ScrollView
-          contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: 'center',
-            padding: spacing.lg,
+        {signingInLocal ? 'Making your pages…' : 'Create account'}
+      </InkButton>
+
+      <DashedRule />
+
+      <View style={{ alignItems: 'center', gap: spacing.xs }}>
+        <AppText variant="bodySmall" tone="muted">
+          Already keeping a ledger?
+        </AppText>
+        <Pressable
+          onPress={() => router.replace('/login')}
+          accessibilityRole="link"
+          style={{
+            borderWidth: 1,
+            borderColor: colors.rule,
+            backgroundColor: colors.parchment,
+            paddingVertical: spacing.sm,
+            paddingHorizontal: spacing.xl,
+            borderRadius: 3,
           }}
         >
-          <View style={{ alignItems: 'center', marginBottom: spacing.xxl }}>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-              marginBottom: 8,
-              textAlign: 'center',
-            }}>
-              ~ a pocket ledger, kept like a diary ~
-            </Text>
-            <Text style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 32,
-              fontWeight: '900',
-              color: colors.ink,
-              marginBottom: 8,
-              textAlign: 'center',
-            }}>
-              Pennywise
-            </Text>
-            <Text style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 20,
-              color: colors.rustText,
-              textAlign: 'center',
-            }}>
-              start your own ledger
-            </Text>
-          </View>
-
-          <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-            {!isOnline ? (
-              <StickyNote label="offline" tone="warn">
-                Creating an account requires an internet connection.
-              </StickyNote>
-            ) : null}
-            {error ? (
-              <StickyNote label="it did not work" tone="warn">
-                {error}
-              </StickyNote>
-            ) : null}
-
-            <View style={{ gap: spacing.md }}>
-              <View style={{ gap: spacing.sm }}>
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}>
-                  what should we call you?
-                </Text>
-                {/* <TextInput
-                  {...register('name')}
-                  autoComplete="name"
-                  placeholder="Ada Ledger"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
-                /> */}
-
-                <Controller
-  control={control}
-  name="name"
-  render={({ field: { onChange, onBlur, value } }) => (
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      onBlur={onBlur}
-      autoComplete="name"
-      placeholder="Ada Ledger"
-      style={{
-        borderBottomWidth: 1.5,
-        borderColor: `${colors.ink}75`,
-        paddingVertical: 8,
-        fontSize: 16,
-        color: colors.ink,
-        fontFamily: fonts.systemBody,
-        minHeight: 44,
-      }}
-      placeholderTextColor={`${colors.inkSoft}88`}
-    />
-  )}
-/>
-                {errors.name && (
-                  <Text style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 12,
-                    color: colors.rustText,
-                    marginTop: 2,
-                  }}>
-                    {errors.name.message}
-                  </Text>
-                )}
-              </View>
-
-              <View style={{ gap: spacing.sm }}>
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}>
-                  your email
-                </Text>
-                {/* <TextInput
-                  {...register('email')}
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  placeholder="ada@example.com"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
-                /> */}
-
-                <Controller
-  control={control}
-  name="email"
-  render={({ field: { onChange, onBlur, value } }) => (
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      onBlur={onBlur}
-      autoCapitalize="none"
-      autoComplete="email"
-      keyboardType="email-address"
-      placeholder="ada@example.com"
-      style={{
-        borderBottomWidth: 1.5,
-        borderColor: `${colors.ink}75`,
-        paddingVertical: 8,
-        fontSize: 16,
-        color: colors.ink,
-        fontFamily: fonts.systemBody,
-        minHeight: 44,
-      }}
-      placeholderTextColor={`${colors.inkSoft}88`}
-    />
-  )}
-/>
-                {errors.email && (
-                  <Text style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 12,
-                    color: colors.rustText,
-                    marginTop: 2,
-                  }}>
-                    {errors.email.message}
-                  </Text>
-                )}
-              </View>
-
-              <View style={{ gap: spacing.sm }}>
-                <Text style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}>
-                  your password
-                </Text>
-                {/* <TextInput
-                  {...register('password')}
-                  secureTextEntry
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
-                /> */}
-                <Controller
-  control={control}
-  name="password"
-  render={({ field: { onChange, onBlur, value } }) => (
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      onBlur={onBlur}
-      secureTextEntry
-      autoComplete="new-password"
-      placeholder="••••••••"
-      style={{
-        borderBottomWidth: 1.5,
-        borderColor: `${colors.ink}75`,
-        paddingVertical: 8,
-        fontSize: 16,
-        color: colors.ink,
-        fontFamily: fonts.systemBody,
-        minHeight: 44,
-      }}
-      placeholderTextColor={`${colors.inkSoft}88`}
-    />
-  )}
-/>
-                {errors.password && (
-                  <Text style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 12,
-                    color: colors.rustText,
-                    marginTop: 2,
-                  }}>
-                    {errors.password.message}
-                  </Text>
-                )}
-              </View>
-
-              <InkButton
-                variant="primary"
-                onPress={() => handleSubmit(onSubmit)()}
-                disabled={signingInLocal || !isOnline}
-              >
-                {signingInLocal ? '…' : 'Create account'}
-              </InkButton>
-            </View>
-
-            <View style={{ marginTop: spacing.lg, gap: spacing.sm, alignItems: 'center' }}>
-              <Text style={{
-                fontSize: 13,
-                color: colors.inkSoft,
-                textAlign: 'center',
-              }}>
-                already keeping a ledger?
-              </Text>
-              <Text
-                onPress={() => router.replace('/login')}
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 18,
-                  color: colors.rustText,
-                  textDecorationLine: 'underline',
-                  textDecorationStyle: 'dashed',
-                }}
-              >
-                sign in instead
-              </Text>
-            </View>
-          </PaperCard>
-
-          <View style={{ marginTop: spacing.xl, alignItems: 'center' }}>
-            <Text style={{
-              fontSize: 14,
-              fontFamily: fonts.systemHand,
-              color: `${colors.inkSoft}b3`,
-              textAlign: 'center',
-            }}>
-              Pennywise: small entries, kept faithfully, add up to a story.
-            </Text>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Fragment>
+          <AppText
+            variant="bodySmall"
+            style={{ fontFamily: fonts.bodySemi, color: colors.burgundy }}
+          >
+            Sign in instead
+          </AppText>
+        </Pressable>
+      </View>
+    </AuthShell>
   )
 }

@@ -1,12 +1,16 @@
+/**
+ * InvestmentForm — pressing a new holding into the vault.
+ *
+ * Shares the journal's labelled-field, chip and paper-card patterns so the vault
+ * form feels like another page rather than a separate product.
+ */
+
 import { useState } from 'react'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import {
   Platform,
   ScrollView,
   StatusBar,
-  Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native'
 
@@ -24,9 +28,14 @@ import {
   toMinor,
   type CurrencyCode,
 } from '../utils/money'
+import { AppText } from './AppText'
 import { ChoiceModal } from './ChoiceModal'
-import { InkButton, PaperCard, StickyNote } from './ui'
-import { colors, fonts, spacing } from '../theme/native'
+import { Chip, PickerField, TextField } from './Controls'
+import { InkButton } from './InkButton'
+import { PaperCard } from './PaperCard'
+import { PaperTexture } from './PaperTexture'
+import { StickyNote } from './StickyNote'
+import { colors, layout, spacing } from '../theme/native'
 
 const KIND_LABEL: Record<InvestmentKind, string> = {
   savings: 'Savings pot',
@@ -134,238 +143,110 @@ export function InvestmentForm({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.parchment }}
-      contentContainerStyle={{ padding: spacing.lg }}
+      contentContainerStyle={{
+        ...layout.contentWidth,
+        padding: spacing.lg,
+        paddingBottom: spacing.xxxl,
+      }}
+      showsVerticalScrollIndicator={false}
     >
       <StatusBar barStyle="auto" />
+      <PaperTexture opacity={0.8} />
 
       <PaperCard
-        tilt={editing ? 0.4 : -0.3}
+        layered
         tape={editing ? 'rust' : 'sage'}
         tapePosition="top-left"
         tapeLabel={editing ? 'correcting' : 'new holding'}
-        style={{ padding: spacing.lg }}
+        style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.lg }}
       >
-        <Text style={{
-          fontFamily: fonts.systemDisplay,
-          fontSize: 20,
-          fontWeight: 'bold',
-          color: colors.ink,
-        }}>
-          {editing ? 'Correct this holding' : 'Press into the vault'}
-        </Text>
-
-        {/* Name */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            What is it called?
-          </Text>
-          <TextInput
-            id="holding-name"
-            placeholder="Emergency fund"
-            value={state.name}
-            onChangeText={text => setState((current) => ({ ...current, name: text }))}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 16,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 44,
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            maxLength={80}
-          />
-          {nameError ? (
-            <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
-              Give it a name
-            </Text>
-          ) : null}
+        <View style={{ gap: 2 }}>
+          <AppText variant="label">{editing ? 'A correction' : 'The vault'}</AppText>
+          <AppText variant="title">
+            {editing ? 'Correct this holding' : 'Press into the vault'}
+          </AppText>
+          <AppText variant="handSmall" tone="muted">
+            {editing ? 'change what needs changing' : 'keep a little money set aside'}
+          </AppText>
         </View>
 
+        {/* Name */}
+        <TextField
+          label="What is it called?"
+          placeholder="Emergency fund"
+          value={state.name}
+          onChangeText={text => setState((current) => ({ ...current, name: text }))}
+          maxLength={80}
+          error={nameError ? 'Give it a name' : undefined}
+        />
+
         {/* Kind */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            What kind?
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {INVESTMENT_KINDS.map((kind) => {
-              const selected = state.kind === kind
-              return (
-                <TouchableOpacity
-                  key={kind}
-                  onPress={() => setState((current) => ({ ...current, kind }))}
-                  style={{
-                    borderWidth: 2,
-                    borderStyle: 'dashed',
-                    paddingHorizontal: 8,
-                    paddingVertical: 6,
-                    borderColor: selected ? colors.sage : `${colors.ink}25`,
-                    backgroundColor: selected ? `${colors.sage}1a` : `${colors.cream}60`,
-                    borderRadius: 2,
-                  }}
-                >
-                  <Text style={{
-                    fontSize: 13,
-                    color: selected ? colors.sageText : `${colors.inkSoft}99`,
-                    fontFamily: fonts.systemBody,
-                  }}>
-                    {KIND_LABEL[kind]}
-                  </Text>
-                </TouchableOpacity>
-              )
-            })}
+        <View style={{ gap: spacing.sm }}>
+          <AppText variant="label">What kind?</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {INVESTMENT_KINDS.map((kind) => (
+              <Chip
+                key={kind}
+                label={KIND_LABEL[kind]}
+                tone="sage"
+                active={state.kind === kind}
+                onPress={() => setState((current) => ({ ...current, kind }))}
+              />
+            ))}
           </View>
         </View>
 
         {/* Amount */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            What did you put in?
-          </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-            <Text style={{ fontSize: 16, color: colors.inkSoft, fontFamily: fonts.systemBody }}>
-              {options[state.currency].symbol}
-            </Text>
-            <TextInput
-              id="holding-amount"
-              keyboardType="numeric"
-              placeholder="0.00"
-              value={state.amount}
-              onChangeText={text => setState((current) => ({ ...current, amount: text }))}
-              style={{
-                borderBottomWidth: 1.5,
-                borderColor: `${colors.ink}75`,
-                paddingVertical: 8,
-                fontSize: 16,
-                color: colors.ink,
-                fontFamily: fonts.systemBody,
-                minHeight: 44,
-                flex: 1,
-              }}
-              placeholderTextColor={`${colors.inkSoft}88`}
-            />
-            {amountError ? (
-              <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
-                Enter an amount greater than zero
-              </Text>
-            ) : null}
-          </View>
-        </View>
+        <TextField
+          label="What did you put in?"
+          prefix={options[state.currency].symbol}
+          emphasis="amount"
+          keyboardType="decimal-pad"
+          placeholder="0.00"
+          value={state.amount}
+          onChangeText={text => setState((current) => ({ ...current, amount: text }))}
+          error={amountError ? 'Enter an amount greater than zero' : undefined}
+          right={
+            <AppText variant="label" tone="muted">
+              {state.currency}
+            </AppText>
+          }
+        />
 
         {/* Currency */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            In
-          </Text>
-          <TouchableOpacity
-            onPress={() => setCurrencyPickerOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`Currency, ${state.currency}`}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              minHeight: 44,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
-              {state.currency} · {options[state.currency].name}
-            </Text>
-            <Text style={{ fontSize: 14, color: colors.inkSoft }}>Change</Text>
-          </TouchableOpacity>
-        </View>
+        <PickerField
+          label="In"
+          value={`${state.currency} · ${options[state.currency].name}`}
+          accessibilityLabel={`Currency, ${state.currency}`}
+          onPress={() => setCurrencyPickerOpen(true)}
+        />
 
         {/* Current value */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            What is it worth now? (optional)
-          </Text>
-          <Text style={{ fontSize: 12, lineHeight: 17, color: colors.inkSoft }}>
-            This value is manual; Pennywise does not fetch live market prices.
-          </Text>
-          <TextInput
-            id="holding-current"
-            keyboardType="numeric"
-            placeholder="Same as what you put in"
-            value={state.current}
-            onChangeText={text => setState((current) => ({ ...current, current: text }))}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 16,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 44,
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-          />
-          {currentError ? (
-            <Text style={{ marginTop: 2, fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
-              Enter zero or more
-            </Text>
-          ) : null}
-        </View>
+        <TextField
+          label="What is it worth now? (optional)"
+          hint="This value is manual; Pennywise does not fetch live market prices."
+          keyboardType="decimal-pad"
+          placeholder="Same as what you put in"
+          value={state.current}
+          onChangeText={text => setState((current) => ({ ...current, current: text }))}
+          error={currentError ? 'Enter zero or more' : undefined}
+        />
 
         {/* Opened at */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            When did you open it?
-          </Text>
-          <TouchableOpacity
-            onPress={() => setOpenedAtPickerOpen(true)}
-            accessibilityRole="button"
+        <View style={{ gap: spacing.sm }}>
+          <PickerField
+            label="When did you open it?"
+            value={state.openedAt}
             accessibilityLabel={`Opened date, ${state.openedAt}`}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              minHeight: 44,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Text style={{ fontSize: 14, color: colors.ink, fontFamily: fonts.systemBody }}>
-              {state.openedAt}
-            </Text>
-            <Text style={{ fontSize: 14, color: colors.inkSoft }}>Change</Text>
-          </TouchableOpacity>
+            onPress={() => setOpenedAtPickerOpen(true)}
+          />
           {openedAtPickerOpen ? (
             <View style={{ marginTop: spacing.sm }}>
               <DateTimePicker
                 value={new Date(`${state.openedAt}T12:00:00`)}
                 mode="date"
                 presentation={Platform.OS === 'android' ? 'dialog' : 'inline'}
-                accentColor={colors.sageText}
+                accentColor={colors.sageInk}
                 onValueChange={(_, selectedDate) => {
                   setState((current) => ({
                     ...current,
@@ -388,40 +269,27 @@ export function InvestmentForm({
         </View>
 
         {/* Note */}
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Text style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 16,
-            color: colors.dustyText,
-          }}>
-            A note for later? (optional)
-          </Text>
-          <TextInput
-            id="holding-note"
-            placeholder="NSB passbook"
-            value={state.note}
-            onChangeText={text => setState((current) => ({ ...current, note: text }))}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 16,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 44,
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            maxLength={500}
-          />
-        </View>
+        <TextField
+          label="A note for later? (optional)"
+          placeholder="NSB passbook"
+          value={state.note}
+          onChangeText={text => setState((current) => ({ ...current, note: text }))}
+          maxLength={500}
+        />
 
-        <View style={{ marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
-          <InkButton variant="primary" onPress={submit} disabled={saving}>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
+          <InkButton
+            variant="primary"
+            icon={editing ? 'check' : 'vault'}
+            onPress={submit}
+            disabled={saving}
+            style={{ flex: 1 }}
+          >
             {editing ? 'Save correction' : 'Add to the vault'}
           </InkButton>
           {editing && onCancelEdit ? (
             <InkButton onPress={onCancelEdit} disabled={saving}>
-              Leave it as it was
+              Leave it
             </InkButton>
           ) : null}
         </View>
@@ -433,11 +301,12 @@ export function InvestmentForm({
         ) : null}
 
         {saving ? (
-          <Text style={{ marginTop: 4, fontFamily: fonts.systemHand, fontSize: 16, color: colors.dustyText }}>
+          <AppText variant="handSmall" tone="muted" align="center">
             Saving…
-          </Text>
+          </AppText>
         ) : null}
       </PaperCard>
+
       <ChoiceModal
         visible={currencyPickerOpen}
         title="Choose a currency"

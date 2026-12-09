@@ -422,13 +422,15 @@ The `production` profile is for store distribution and produces the Android stor
 Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to make financial management feel personal rather than clinical.
 
 **Visual language:**
-- Parchment `#f4ecd8` and cream `#fbf6ea` backgrounds — never pure white.
-- Ink `#3b2f2f` text — never pure black.
-- **Rust `#b5543a`** = expense / money out.
-- **Sage `#7c8b6a`** = income / money in.
-- **Mustard `#d9a441`** and **dusty `#5b7c8d`** = accents.
-- Washi tape strips on cards, torn-paper edges, dashed borders, slight card rotations (±1°).
-- Fonts: `Playfair Display` (headings), `Special Elite` (body), `Caveat` (handwritten notes).
+- Parchment `#F4EBDD` and cream `#FFF9EF` paper surfaces — never pure white.
+- Warm ink `#3D2B25` text on paper, `#59382F` mahogany rules — never pure black or cold grey.
+- **Burgundy `#803F46`** = expense / money out.
+- **Sage `#A4AA8A`** = income / money in.
+- **Dusty rose `#D8A7A0`**, **coffee `#8A6853`** and **antique gold `#C5A46D`** = accents, washi tape and stamps.
+- Muted washi tape on important cards and pinned notes; repeated ledger rows stay mostly plain for readability.
+- Soft paper shadows, stamped category labels, ticket-like buttons, dashed rules, and hand-inked navigation.
+- Slight card rotations (±1°) and parchment-toned decoration keep the scrapbook feeling warm, not crowded.
+- Fonts: `Playfair Display` (headings), `DM Sans` (body and every financial figure), `Caveat` (handwritten margin notes).
 
 ---
 

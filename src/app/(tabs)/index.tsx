@@ -1,16 +1,16 @@
 /**
- * Today's Page — an all-time overview with month-by-month details.
+ * Today's Page — the first page of the journal.
  *
- * The selected month drives the income/expense cards and recent entries;
- * the all-time net and vault value stay account-wide.
+ * The selected month drives the income/expense figures and recent entries; the
+ * all-time net and vault value stay account-wide.
  */
 
 import { useEffect, useMemo } from 'react'
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -22,8 +22,20 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
-import { EmptyState, MonthStepper, PaperCard, Stamp, StickyNote } from '@/components'
-import { colors, fonts, spacing } from '@/theme/native'
+import {
+  EmptyState,
+  InkButton,
+  MonthStepper,
+  PaperBar,
+  PaperCard,
+  Stamp,
+  StickyNote,
+} from '@/components'
+import { PageHeader, SectionHeader } from '@/components/SectionHeader'
+import { AppText } from '@/components/AppText'
+import { Icon, type IconName } from '@/components/Icons'
+import { PaperTexture } from '@/components/PaperTexture'
+import { colors, fonts, layout, shadows, spacing } from '@/theme/native'
 import {
   formatMonthTitle,
   formatShortDate,
@@ -48,13 +60,7 @@ export default function DashboardScreen() {
     }
   }, [cursor.year, cursor.month])
 
-  const {
-    data,
-    isLoading,
-    isRefetching,
-    error,
-    refetch,
-  } = useQuery({
+  const { data, isLoading, isRefetching, error, refetch } = useQuery({
     queryKey: ['transactions', 'month', cursor.year, cursor.month],
     queryFn: () => api.transactions({ from, to, limit: 100 }),
     enabled: !!user,
@@ -72,8 +78,7 @@ export default function DashboardScreen() {
   } = useInfiniteQuery({
     queryKey: ['transactions', 'all-time-balance'],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
-      api.transactions({ page: pageParam, limit: 100 }),
+    queryFn: ({ pageParam }) => api.transactions({ page: pageParam, limit: 100 }),
     getNextPageParam: (lastPage) =>
       lastPage.pagination.page < lastPage.pagination.totalPages
         ? lastPage.pagination.page + 1
@@ -82,21 +87,10 @@ export default function DashboardScreen() {
   })
 
   useEffect(() => {
-    if (
-      hasNextPage &&
-      !isFetchingAllTime &&
-      !isFetchingNextPage &&
-      !isAllTimeError
-    ) {
+    if (hasNextPage && !isFetchingAllTime && !isFetchingNextPage && !isAllTimeError) {
       void fetchNextPage()
     }
-  }, [
-    fetchNextPage,
-    hasNextPage,
-    isAllTimeError,
-    isFetchingAllTime,
-    isFetchingNextPage,
-  ])
+  }, [fetchNextPage, hasNextPage, isAllTimeError, isFetchingAllTime, isFetchingNextPage])
 
   const { data: vaultData } = useQuery({
     queryKey: ['investments'],
@@ -106,24 +100,18 @@ export default function DashboardScreen() {
 
   const entries = useMemo(() => data?.items ?? [], [data])
   const holdings = useMemo(() => vaultData?.items ?? [], [vaultData])
-
-  const summary = useMemo(
-    () => summariseConverted(entries, convert),
-    [entries, convert],
-  )
+  const summary = useMemo(() => summariseConverted(entries, convert), [entries, convert])
 
   const allTimeEntries = useMemo(
     () => allTimeData?.pages.flatMap((page) => page.items) ?? [],
     [allTimeData],
   )
-
   const allTimeSummary = useMemo(
     () => summariseConverted(allTimeEntries, convert),
     [allTimeEntries, convert],
   )
 
-  const hasCompleteAllTimeTotal =
-    allTimeData !== undefined && !hasNextPage
+  const hasCompleteAllTimeTotal = allTimeData !== undefined && !hasNextPage
 
   const vaultCurrent = useMemo(
     () =>
@@ -148,15 +136,28 @@ export default function DashboardScreen() {
 
   const isNegative = summary.balanceMinor < 0
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
+  const monthMax = Math.max(summary.incomeMinor, summary.expenseMinor, 1)
+  const today = new Date()
+  const dateLine = today.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
 
   return (
-    <SafeAreaView edges={isBannerVisible ? [] : ['top']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView
+      edges={isBannerVisible ? [] : ['top']}
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+    >
+      <PaperTexture />
       <ScrollView
         style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          padding: spacing.lg,
-          paddingBottom: 96,
-          gap: spacing.lg,
+          ...layout.contentWidth,
+          padding: layout.screenPadding,
+          paddingBottom: layout.bottomInset,
+          gap: layout.cardGap,
         }}
         refreshControl={
           <RefreshControl
@@ -165,53 +166,58 @@ export default function DashboardScreen() {
               void refetch()
               void refetchAllTime()
             }}
-            tintColor={colors.rust}
+            tintColor={colors.burgundy}
+            colors={[colors.burgundy]}
           />
         }
       >
-        <View style={{ gap: spacing.xs }}>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 24,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            Today&apos;s Page
-          </Text>
-          <MonthStepper subtitle="every coin recorded, month by month" />
-        </View>
+        <PageHeader
+          eyebrow="Personal ledger"
+          title="Today's Page"
+          subtitle={dateLine}
+          right={<Stamp tone="coffee">private</Stamp>}
+        />
 
+        <MonthStepper subtitle="every coin recorded, month by month" />
+
+        {/* ── All-time net hero ─────────────────────────────────── */}
         <PaperCard
-          tilt={-0.6}
-          tape="mustard"
+          layered
+          torn
+          tilt={-0.25}
+          tape="gold"
           tapePosition="top-right"
           tapeLabel="all time"
-          style={{ padding: spacing.lg }}
+          style={{
+            padding: spacing.xl,
+            paddingTop: spacing.xxl,
+            paddingBottom: spacing.xxl,
+            gap: spacing.xs,
+          }}
         >
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 18,
-              color: colors.dustyText,
-            }}
-          >
-            All-time net
-          </Text>
+          <View style={styles.heroTop}>
+            <View style={styles.heroLabel}>
+              <Icon name="coin" size={17} color={colors.goldInk} />
+              <AppText variant="label" tone="gold">
+                All-time net
+              </AppText>
+            </View>
+            <Stamp tone={isNegative ? 'burgundy' : 'sage'}>
+              {isNegative ? 'in the red' : 'in the black'}
+            </Stamp>
+          </View>
 
           <Text
-            style={{
-              fontFamily: fonts.systemBody,
-              fontSize: 34,
-              fontWeight: '900',
-              color: hasCompleteAllTimeTotal
-                ? allTimeSummary.balanceMinor < 0
-                  ? colors.rustText
-                  : colors.sageText
-                : colors.inkSoft,
-              marginTop: 4,
-            }}
+            style={[
+              styles.heroAmount,
+              {
+                color: hasCompleteAllTimeTotal
+                  ? allTimeSummary.balanceMinor < 0
+                    ? colors.expense
+                    : colors.income
+                  : colors.inkMuted,
+              },
+            ]}
           >
             {hasCompleteAllTimeTotal
               ? format(allTimeSummary.balanceMinor)
@@ -220,266 +226,394 @@ export default function DashboardScreen() {
                 : 'Loading…'}
           </Text>
 
-          <Text
-            style={{
-              marginTop: 4,
-              fontSize: 13,
-              color: colors.inkSoft,
-            }}
-          >
+          <AppText variant="bodySmall" style={{ maxWidth: 340 }}>
             {hasCompleteAllTimeTotal
-              ? `All active entries · income minus expenses · ${allTimeSummary.entryCount} ${
+              ? `Income minus expenses across ${allTimeSummary.entryCount} active ${
                   allTimeSummary.entryCount === 1 ? 'entry' : 'entries'
-                } · vault excluded${isAllTimeError ? ' · saved total not refreshed' : ''}`
+                }. The vault is kept separately.`
               : isAllTimeError
-                ? 'Could not load every ledger page. Pull down to retry.'
-                : 'Loading all active ledger entries…'}
-          </Text>
+                ? 'Could not load every ledger page. Pull down to try again.'
+                : 'Gathering every active page of the ledger…'}
+          </AppText>
+
+          <View style={styles.heroRule} />
+          <View style={styles.heroFooter}>
+            <AppText variant="handSmall" tone="gold">
+              kept faithfully since {today.getFullYear()}
+            </AppText>
+            <Icon name="flower" size={16} color={colors.goldInk} />
+          </View>
         </PaperCard>
 
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-          <FigureCard
-            label="Left over"
-            value={format(summary.balanceMinor)}
-            tone={isNegative ? 'rust' : 'sage'}
-            tape="sage"
-            icon={isNegative ? '−' : '+'}
-            direction={isNegative ? 'Spent more than came in' : 'Kept back this month'}
-            tilt={-0.5}
+        {/* ── Month figures ─────────────────────────────────────── */}
+        <View style={{ gap: spacing.md }}>
+          <SectionHeader
+            title="This month"
+            caption={`${monthTitle} · ${summary.entryCount} ${
+              summary.entryCount === 1 ? 'entry' : 'entries'
+            }`}
+            action={
+              <Stamp tone={isNegative ? 'burgundy' : 'sage'}>
+                {isNegative ? 'overspent' : 'on track'}
+              </Stamp>
+            }
           />
-          <FigureCard
-            label="Money in"
-            value={format(summary.incomeMinor)}
-            tone="sage"
-            tape="mustard"
-            icon="+"
-            direction="Income pinned this month"
-            tilt={0.7}
-          />
-          <FigureCard
-            label="Money out"
-            value={format(summary.expenseMinor)}
-            tone="rust"
-            tape="rust"
-            icon="−"
-            direction="Expenses pinned this month"
-            tilt={-0.8}
-          />
-          <FigureCard
-            label="The vault"
-            value={format(vaultCurrent)}
-            tone="sage"
-            tape="dusty"
-            icon="✦"
-            direction="Current value of all holdings"
-            tilt={0.4}
-          />
+
+          <View style={styles.figureGrid}>
+            <FigureTile
+              label="Money in"
+              value={format(summary.incomeMinor)}
+              caption="Income pinned this month"
+              tone="sage"
+              icon="income"
+            />
+            <FigureTile
+              label="Money out"
+              value={format(summary.expenseMinor)}
+              caption="Expenses pinned this month"
+              tone="burgundy"
+              icon="expense"
+            />
+            <FigureTile
+              label="Left over"
+              value={format(summary.balanceMinor)}
+              caption={isNegative ? 'Spent more than came in' : 'Kept back this month'}
+              tone={isNegative ? 'burgundy' : 'sage'}
+              icon={isNegative ? 'expense' : 'coin'}
+            />
+            <FigureTile
+              label="The vault"
+              value={format(vaultCurrent)}
+              caption={`${holdings.length} ${holdings.length === 1 ? 'holding' : 'holdings'} pressed in`}
+              tone="coffee"
+              icon="vault"
+            />
+          </View>
+
+          <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
+            <View style={styles.compareRow}>
+              <View style={styles.compareLabel}>
+                <View style={[styles.compareDot, { backgroundColor: colors.sage }]} />
+                <AppText variant="bodySmall" tone="soft">
+                  In
+                </AppText>
+              </View>
+              <AppText variant="amountSmall" tone="sage">
+                {format(summary.incomeMinor)}
+              </AppText>
+            </View>
+            <PaperBar value={summary.incomeMinor / monthMax} tone="sage" height={7} />
+
+            <View style={[styles.compareRow, { marginTop: spacing.xs }]}>
+              <View style={styles.compareLabel}>
+                <View style={[styles.compareDot, { backgroundColor: colors.burgundy }]} />
+                <AppText variant="bodySmall" tone="soft">
+                  Out
+                </AppText>
+              </View>
+              <AppText variant="amountSmall" tone="burgundy">
+                {format(summary.expenseMinor)}
+              </AppText>
+            </View>
+            <PaperBar value={summary.expenseMinor / monthMax} tone="burgundy" height={7} />
+          </PaperCard>
         </View>
 
-        <TouchableOpacity
+        <Pressable
           onPress={() => router.push('/vault')}
           accessibilityRole="button"
           accessibilityLabel="Open the Vault to manage holdings"
-          style={{
-            alignSelf: 'flex-start',
-            borderBottomWidth: 1.5,
-            borderBottomColor: colors.sageText,
-            paddingVertical: spacing.xs,
-          }}
+          style={({ pressed }) => [styles.vaultLink, pressed && { opacity: 0.6 }]}
         >
-          <Text
-            style={{
-              fontFamily: fonts.systemBody,
-              fontSize: 14,
-              color: colors.sageText,
-            }}
-          >
+          <Icon name="vault" size={15} color={colors.sageInk} />
+          <AppText variant="bodySmall" tone="sage" style={{ fontFamily: fonts.bodySemi }}>
             Open the Vault · manage holdings
-          </Text>
-        </TouchableOpacity>
+          </AppText>
+          <Icon name="chevron-right" size={14} color={colors.sageInk} />
+        </Pressable>
 
         {error ? (
-          <StickyNote label="could not open the ledger" tone="warn">
+          <StickyNote label="the ledger would not open" tone="warn">
             {error instanceof Error ? error.message : 'Unable to load entries right now.'}
           </StickyNote>
         ) : null}
         {allTimeError ? (
-          <StickyNote label="could not refresh all-time total" tone="warn">
+          <StickyNote label="all-time total not refreshed" tone="warn">
             {allTimeError instanceof Error
               ? allTimeError.message
               : 'Unable to load every ledger page. Pull down to retry.'}
           </StickyNote>
         ) : null}
 
-        <View style={{ gap: spacing.sm }}>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 20,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            Recently pinned
-          </Text>
+        {/* ── Recent entries ────────────────────────────────────── */}
+        <View style={{ gap: spacing.md }}>
+          <SectionHeader
+            title="Recently pinned"
+            caption="the latest entries in this month"
+            action={
+              <InkButton
+                variant="ghost"
+                icon="chevron-right"
+                onPress={() => router.push('/transactions')}
+              >
+                Open ledger
+              </InkButton>
+            }
+          />
 
           {isLoading ? (
-            <StickyNote label="turning the page…" tone="info">
-              Your entries are on their way.
-            </StickyNote>
+            <PaperCard style={{ padding: spacing.lg }}>
+              <AppText variant="hand" align="center" tone="muted">
+                turning the page…
+              </AppText>
+            </PaperCard>
           ) : recent.length === 0 ? (
-            <PaperCard style={{ padding: spacing.md }}>
+            <PaperCard style={{ padding: spacing.sm }}>
               <EmptyState
                 message={`Nothing pinned in ${monthTitle}.`}
                 caption="Flip to another month above, or tap + to add an entry."
               />
             </PaperCard>
           ) : (
-            <View style={{ gap: spacing.sm }}>
-              {recent.map((item) => {
+            <PaperCard lined style={{ paddingVertical: spacing.xs, paddingHorizontal: spacing.lg }}>
+              {recent.map((item, index) => {
                 const isIncome = item.type === 'income'
+                const when = new Date(item.date)
                 return (
-                  <PaperCard
-                    key={item._id}
-                    tilt={(item._id.charCodeAt(0) % 3) - 1}
-                    style={{ padding: spacing.md }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: spacing.sm,
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <View style={{ alignSelf: 'flex-start' }}>
-                          <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
-                        </View>
-                        <Text
-                          style={{
-                            marginTop: 6,
-                            fontSize: 13,
-                            color: colors.inkSoft,
-                          }}
-                        >
-                          {item.description || item.type}
-                        </Text>
-                        <Text
-                          style={{
-                            marginTop: 2,
-                            fontSize: 11,
-                            color: `${colors.inkSoft}b3`,
-                          }}
-                        >
-                          {formatShortDate(item.date)}
-                        </Text>
+                  <View key={item._id}>
+                    {index > 0 ? <View style={styles.rowRule} /> : null}
+                    <View style={styles.entryRow}>
+                      <View style={styles.dateCell}>
+                        <Text style={styles.dateDay}>{when.getDate()}</Text>
+                        <AppText variant="label" style={{ letterSpacing: 0.8, color: colors.inkFaint }}>
+                          {when.toLocaleDateString('en-GB', { month: 'short' })}
+                        </AppText>
                       </View>
+
+                      <View style={styles.entryBody}>
+                        <AppText
+                          variant="bodySmall"
+                          numberOfLines={1}
+                          style={{ fontFamily: fonts.bodySemi, fontSize: 13, color: colors.ink }}
+                        >
+                          {item.description || item.category}
+                        </AppText>
+                        <AppText variant="caption" numberOfLines={1}>
+                          {item.category} · {formatShortDate(item.date)}
+                        </AppText>
+                      </View>
+
                       <Text
-                        style={{
-                          fontFamily: fonts.systemBody,
-                          fontSize: 18,
-                          fontWeight: 'bold',
-                          color: isIncome ? colors.sageText : colors.rustText,
-                        }}
+                        style={[
+                          styles.entryAmount,
+                          { color: isIncome ? colors.income : colors.expense },
+                        ]}
                       >
-                        {isIncome ? '+ ' : '− '}
-                        {money(item.amountMinor, item.currency)}
+                        {isIncome ? '+' : '−'} {money(item.amountMinor, item.currency)}
                       </Text>
                     </View>
-                  </PaperCard>
+                  </View>
                 )
               })}
-            </View>
+            </PaperCard>
           )}
         </View>
+
+        <AppText variant="handSmall" tone="faint" align="center" style={{ marginTop: spacing.sm }}>
+          ~ turn the page gently; the numbers will keep ~
+        </AppText>
       </ScrollView>
 
-      <TouchableOpacity
+      <Pressable
         onPress={() => router.push('/new')}
         accessibilityRole="button"
         accessibilityLabel="Pin a new entry"
-        style={{
-          position: 'absolute',
-          bottom: 20,
-          right: 20,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: colors.rust,
-          alignItems: 'center',
-          justifyContent: 'center',
-          elevation: 6,
-          shadowColor: colors.ink,
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.3,
-          shadowRadius: 8,
-        }}
+        style={({ pressed }) => [styles.fab, pressed && { transform: [{ scale: 0.96 }] }]}
       >
-        <Text style={{ color: colors.cream, fontSize: 28, fontWeight: '700', lineHeight: 32 }}>
-          +
-        </Text>
-      </TouchableOpacity>
+        <View style={styles.fabRing} pointerEvents="none" />
+        <Icon name="plus" size={26} color={colors.cream} strokeWidth={2} />
+      </Pressable>
     </SafeAreaView>
   )
 }
 
-type FigureCardProps = {
-  label: string
-  value: string
-  tone: 'rust' | 'sage' | 'mustard'
-  tape: 'mustard' | 'dusty' | 'sage' | 'rust'
-  icon: string
-  direction: string
-  tilt: number
-}
+/* ── Pieces ───────────────────────────────────────────────────────── */
 
-function FigureCard({
+function FigureTile({
   label,
   value,
+  caption,
   tone,
-  tape,
   icon,
-  direction,
-  tilt,
-}: FigureCardProps) {
-  const toneColor =
-    tone === 'rust' ? colors.rustText : tone === 'sage' ? colors.sageText : '#8a6420'
+}: {
+  label: string
+  value: string
+  caption: string
+  tone: 'sage' | 'burgundy' | 'coffee' | 'gold'
+  icon: IconName
+}) {
+  const tones = {
+    sage: { ink: colors.sageInk, tint: colors.sageTint, border: colors.sage },
+    burgundy: { ink: colors.expense, tint: colors.expenseTint, border: colors.rose },
+    coffee: { ink: colors.coffee, tint: colors.coffeeTint, border: colors.gold },
+    gold: { ink: colors.goldInk, tint: colors.goldTint, border: colors.gold },
+  }[tone]
 
   return (
-    <PaperCard
-      tilt={tilt}
-      tape={tape}
-      tapePosition="top-right"
-      tapeLabel={label.toLowerCase()}
-      style={{ flexGrow: 1, flexBasis: '45%', minWidth: 150, padding: spacing.md }}
-    >
-      <Text
-        style={{
-          fontFamily: fonts.systemHand,
-          fontSize: 16,
-          color: colors.dustyText,
-        }}
-      >
-        {label}
-      </Text>
-      <Text
-        style={{
-          fontFamily: fonts.systemBody,
-          fontSize: 22,
-          fontWeight: 'bold',
-          color: toneColor,
-          marginTop: 4,
-        }}
-      >
+    <PaperCard style={{ flexGrow: 1, flexBasis: '46%', minWidth: 148, padding: spacing.md, gap: 3 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 13,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: tones.tint,
+            borderWidth: 1,
+            borderColor: tones.border,
+          }}
+        >
+          <Icon name={icon} size={14} color={tones.ink} />
+        </View>
+        <AppText variant="label" style={{ color: tones.ink, flexShrink: 1 }}>
+          {label}
+        </AppText>
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.figureValue, { color: tones.ink }]}>
         {value}
       </Text>
-      <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Text style={{ fontSize: 14, color: colors.inkSoft }}>{icon}</Text>
-        <Text style={{ fontSize: 11, color: colors.inkSoft, flexShrink: 1 }}>
-          {direction}
-        </Text>
-      </View>
+      <AppText variant="caption" numberOfLines={2} style={{ fontSize: 10.5, lineHeight: 14 }}>
+        {caption}
+      </AppText>
     </PaperCard>
   )
+}
+
+const styles = {
+  heroTop: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  heroLabel: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+  },
+  heroAmount: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 33,
+    lineHeight: 38,
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums' as const],
+  },
+  heroRule: {
+    height: 1,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed' as const,
+    borderBottomColor: colors.ruleStrong,
+    opacity: 0.55,
+    marginVertical: spacing.sm,
+  },
+  heroFooter: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+  },
+  figureGrid: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: spacing.md,
+  },
+  figureValue: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 19,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    fontVariant: ['tabular-nums' as const],
+    marginTop: 2,
+  },
+  compareRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    marginBottom: 5,
+  },
+  compareLabel: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 7,
+  },
+  compareDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  vaultLink: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    alignSelf: 'flex-start' as const,
+    gap: 6,
+    paddingVertical: spacing.xs,
+  },
+  rowRule: {
+    height: 1,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed' as const,
+    borderBottomColor: colors.rule,
+  },
+  entryRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: spacing.md,
+    paddingVertical: 11,
+  },
+  dateCell: {
+    width: 36,
+    alignItems: 'center' as const,
+  },
+  dateDay: {
+    fontFamily: fonts.displaySemi,
+    fontSize: 18,
+    lineHeight: 21,
+    color: colors.mahogany,
+  },
+  entryBody: {
+    flex: 1,
+    gap: 1,
+  },
+  entryAmount: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 14,
+    letterSpacing: -0.2,
+    fontVariant: ['tabular-nums' as const],
+  },
+  fab: {
+    position: 'absolute' as const,
+    bottom: 20,
+    right: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.burgundy,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    borderWidth: 1,
+    borderColor: colors.burgundyDeep,
+    ...shadows.lift,
+  },
+  fabRing: {
+    position: 'absolute' as const,
+    top: 4,
+    left: 4,
+    right: 4,
+    bottom: 4,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 249, 239, 0.42)',
+    borderStyle: 'dashed' as const,
+  },
 }

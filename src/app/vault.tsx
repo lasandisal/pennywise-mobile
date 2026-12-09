@@ -1,10 +1,5 @@
 import { useState } from 'react'
-import {
-  Pressable,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native'
+import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
@@ -12,10 +7,16 @@ import { useRouter } from 'expo-router'
 import { api } from '@/api/client'
 import { InvestmentForm } from '@/components/InvestmentForm'
 import { VaultPage } from '@/components/VaultPage'
-import { InkButton, StickyNote } from '@/components'
+import {
+  AppText,
+  InkButton,
+  PaperTabs,
+  PaperTexture,
+  StickyNote,
+} from '@/components'
 import { useAuth } from '@/context/AuthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
-import { colors, fonts, spacing } from '@/theme/native'
+import { colors, layout, spacing } from '@/theme/native'
 import type {
   CreateInvestmentInput,
   Investment,
@@ -25,6 +26,8 @@ import type {
 type FormMode =
   | { kind: 'create' }
   | { kind: 'edit'; holding: Investment }
+
+type VaultTab = 'active' | 'archived'
 
 function messageFromError(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback
@@ -172,126 +175,91 @@ export default function VaultScreen() {
       edges={isBannerVisible ? ['left', 'right', 'bottom'] : undefined}
       style={{ flex: 1, backgroundColor: colors.parchment }}
     >
+      <PaperTexture opacity={0.7} />
+
       <View
         style={{
           paddingHorizontal: spacing.lg,
           paddingTop: spacing.sm,
           paddingBottom: spacing.md,
           borderBottomWidth: 1,
-          borderBottomColor: `${colors.ink}20`,
+          borderBottomColor: colors.rule,
+          alignItems: 'center',
         }}
       >
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => {
-              if (formMode) {
-                setActionError(null)
-                setFeedback(null)
-                setFormMode(null)
-              } else {
-                router.back()
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            style={{ paddingVertical: spacing.sm, paddingRight: spacing.md }}
-          >
-            <Text
-              style={{
-                fontFamily: fonts.systemBody,
-                fontSize: 15,
-                color: colors.sageText,
-              }}
-            >
-              ‹ Back
-            </Text>
-          </TouchableOpacity>
-          <Text
+        <View style={{ ...layout.contentWidth, gap: spacing.sm }}>
+          <View
             style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 24,
-              fontWeight: 'bold',
-              color: colors.ink,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
             }}
           >
-            {showArchived ? 'Archived holdings' : 'The Vault'}
-          </Text>
-          {formMode || showArchived ? (
-            <View style={{ width: 58 }} />
-          ) : (
-            <InkButton
-              variant="primary"
-              onPress={() => {
-                setActionError(null)
-                setFeedback(null)
-                setFormMode({ kind: 'create' })
-              }}
-              disabled={saving}
-              style={{ paddingHorizontal: spacing.sm }}
-            >
-              Add
-            </InkButton>
-          )}
-        </View>
-        {!formMode ? (
-          <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: !showArchived }}
-              onPress={() => {
-                setShowArchived(false)
-                setActionError(null)
-                setFeedback(null)
-              }}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderWidth: 1.5,
-                borderStyle: 'dashed',
-                borderColor: !showArchived ? colors.rust : `${colors.ink}30`,
-                backgroundColor: !showArchived ? `${colors.rust}1a` : colors.cream,
-                borderRadius: 2,
-              }}
-            >
-              <Text style={{ fontFamily: fonts.systemHand, fontSize: 15, color: !showArchived ? colors.rustText : colors.inkSoft }}>
-                Active Vault
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Archived holdings and restore"
-              accessibilityState={{ selected: showArchived }}
-              onPress={() => {
-                setShowArchived(true)
-                setActionError(null)
-                setFeedback(null)
-              }}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderWidth: 1.5,
-                borderStyle: 'dashed',
-                borderColor: showArchived ? colors.rust : `${colors.ink}30`,
-                backgroundColor: showArchived ? `${colors.rust}1a` : colors.cream,
-                borderRadius: 2,
-              }}
-            >
-              <Text style={{ fontFamily: fonts.systemHand, fontSize: 15, color: showArchived ? colors.rustText : colors.inkSoft }}>
-                Archived · Restore
-              </Text>
-            </Pressable>
+            <View style={{ width: 76, alignItems: 'flex-start' }}>
+              <InkButton
+                variant="ghost"
+                icon="chevron-left"
+                onPress={() => {
+                  if (formMode) {
+                    setActionError(null)
+                    setFeedback(null)
+                    setFormMode(null)
+                  } else {
+                    router.back()
+                  }
+                }}
+              >
+                Back
+              </InkButton>
+            </View>
+
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <AppText variant="label" tone="sage">
+                {showArchived ? 'Set aside' : 'The journal'}
+              </AppText>
+              <AppText variant="title" numberOfLines={1} align="center">
+                {showArchived ? 'Archived' : 'The Vault'}
+              </AppText>
+            </View>
+
+            <View style={{ width: 76, alignItems: 'flex-end' }}>
+              {formMode || showArchived ? null : (
+                <InkButton
+                  variant="primary"
+                  icon="plus"
+                  onPress={() => {
+                    setActionError(null)
+                    setFeedback(null)
+                    setFormMode({ kind: 'create' })
+                  }}
+                  disabled={saving}
+                  style={{ paddingHorizontal: spacing.sm }}
+                >
+                  Add
+                </InkButton>
+              )}
+            </View>
           </View>
-        ) : null}
+
+          {!formMode ? (
+            <PaperTabs
+              options={[
+                { value: 'active', label: 'Active vault', icon: 'vault' },
+                { value: 'archived', label: 'Archived', icon: 'archive' },
+              ]}
+              value={showArchived ? 'archived' : 'active'}
+              onChange={(next: VaultTab) => {
+                setShowArchived(next === 'archived')
+                setActionError(null)
+                setFeedback(null)
+              }}
+            />
+          ) : null}
+        </View>
       </View>
 
       {error ? (
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+        <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
           <StickyNote label="could not open the vault" tone="warn">
             {messageFromError(error, 'Unable to load holdings right now.')}
           </StickyNote>
@@ -301,14 +269,14 @@ export default function VaultScreen() {
         </View>
       ) : null}
       {actionError && !formMode ? (
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+        <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
           <StickyNote label="vault action failed" tone="warn">
             {actionError}
           </StickyNote>
         </View>
       ) : null}
       {feedback && !formMode ? (
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+        <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
           <StickyNote label="vault updated">
             {feedback}
           </StickyNote>

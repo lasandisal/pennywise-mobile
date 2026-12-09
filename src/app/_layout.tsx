@@ -1,25 +1,35 @@
 /**
- * Root layout — wraps providers and declaratively gates routes with Stack.Protected.
+ * Root layout — loads the journal's three typefaces, then wraps providers and
+ * declaratively gates routes with Stack.Protected.
  *
- * Auth gating: logged-out users only see the (auth) group (login / register / etc.).
- * Once authenticated, they see the (tabs) group and modal screens.
+ * Auth gating: logged-out users only see the (auth) group (login / register /
+ * etc.). Once authenticated, they see the (tabs) group and modal screens.
  */
 
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useEffect } from 'react'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import {
-  PersistQueryClientProvider,
-} from '@tanstack/react-query-persist-client'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { useIsRestoring } from '@tanstack/react-query'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { useFonts } from 'expo-font'
+import { PlayfairDisplay_600SemiBold } from '@expo-google-fonts/playfair-display/600SemiBold'
+import { PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display/700Bold'
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular'
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium'
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold'
+import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold'
+import { Caveat_400Regular } from '@expo-google-fonts/caveat/400Regular'
+import { Caveat_600SemiBold } from '@expo-google-fonts/caveat/600SemiBold'
+
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
-import { colors } from '@/theme/native'
+import { colors, fonts, spacing } from '@/theme/native'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { ConnectionStatusProvider, useConnectionStatus } from '@/hooks/useConnectionStatus'
+import { CoffeeRing } from '@/components/PaperTexture'
 import {
   persistOptions,
   queryClient,
@@ -54,11 +64,11 @@ function RootNavigator() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style={isOnline && !justReconnected ? 'dark' : 'light'} />
+      <StatusBar style="dark" />
       {isBannerVisible ? (
         <OfflineBanner mode={isOnline ? 'online' : 'offline'} />
       ) : null}
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.parchment } }}>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="vault" />
@@ -69,8 +79,13 @@ function RootNavigator() {
               headerShown: true,
               title: 'Pin a new entry',
               headerStyle: { backgroundColor: colors.parchment },
-              headerTintColor: colors.ink,
+              headerTintColor: colors.burgundy,
               headerShadowVisible: false,
+              headerTitleStyle: {
+                fontFamily: fonts.displaySemi,
+                fontSize: 18,
+                color: colors.ink,
+              },
             }}
           />
         </Stack.Protected>
@@ -82,7 +97,11 @@ function RootNavigator() {
 
       {initialising || isRestoringCache ? (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={colors.rust} />
+          <View style={styles.loadingMark}>
+            <CoffeeRing size={76} opacity={0.22} />
+            <ActivityIndicator size="small" color={colors.burgundy} />
+          </View>
+          <Text style={styles.loadingText}>opening your ledger…</Text>
         </View>
       ) : null}
     </View>
@@ -90,6 +109,30 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    PlayfairDisplay_600SemiBold,
+    PlayfairDisplay_700Bold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    Caveat_400Regular,
+    Caveat_600SemiBold,
+  })
+
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={styles.splash}>
+        <StatusBar style="dark" />
+        <View style={styles.loadingMark}>
+          <CoffeeRing size={76} opacity={0.22} />
+          <ActivityIndicator size="small" color={colors.burgundy} />
+        </View>
+        <Text style={styles.loadingText}>opening your ledger…</Text>
+      </View>
+    )
+  }
+
   return (
     <SafeAreaProvider>
       <PersistQueryClientProvider
@@ -116,6 +159,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.parchment,
   },
+  splash: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.parchment,
+  },
   loadingOverlay: {
     position: 'absolute',
     top: 0,
@@ -125,5 +175,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.parchment,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.md,
+  },
+  loadingMark: {
+    width: 76,
+    height: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontFamily: fonts.handBold,
+    fontSize: 19,
+    color: colors.inkMuted,
   },
 })

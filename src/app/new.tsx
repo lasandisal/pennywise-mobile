@@ -13,8 +13,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
-  TextInput,
   View,
 } from 'react-native'
 import { Controller, useForm, type FieldErrors } from 'react-hook-form'
@@ -46,16 +44,38 @@ import {
   toIsoDayStart,
   toTimeInputValue,
 } from '@/utils/formatDate'
-import { InkButton, PaperCard, ReceiptClip, StickyNote, VoiceClip } from '@/components'
-import { colors, fonts, spacing } from '@/theme/native'
+import {
+  AppText,
+  CategoryIcon,
+  Chip,
+  InkButton,
+  PaperCard,
+  PaperTabs,
+  PaperTexture,
+  ReceiptClip,
+  StickyNote,
+  TextField,
+  VoiceClip,
+} from '@/components'
+import { Icon, type IconName } from '@/components/Icons'
+import { colors, fonts, layout, radius, spacing } from '@/theme/native'
 
 type EntryMode = 'manual' | 'voice' | 'receipt'
 
-const ENTRY_MODES: { key: EntryMode; label: string; icon: string }[] = [
-  { key: 'manual', label: 'Type manually', icon: '✍' },
-  { key: 'voice', label: 'Speak', icon: '🎙' },
-  { key: 'receipt', label: 'Scan receipt', icon: '📷' },
+const ENTRY_MODES: { key: EntryMode; label: string; icon: IconName; hint: string }[] = [
+  { key: 'manual', label: 'Type it', icon: 'pen', hint: 'fill in the details' },
+  { key: 'voice', label: 'Say it', icon: 'mic', hint: 'speak naturally' },
+  { key: 'receipt', label: 'Scan it', icon: 'receipt', hint: 'read a receipt' },
 ]
+
+const MODE_TONE: Record<
+  EntryMode,
+  { ink: string; tint: string; border: string }
+> = {
+  manual: { ink: colors.burgundyDeep, tint: colors.expenseTint, border: colors.burgundy },
+  voice: { ink: colors.sageInk, tint: colors.sageTint, border: colors.sageInk },
+  receipt: { ink: colors.goldInk, tint: colors.goldTint, border: colors.goldInk },
+}
 
 const schema = z.object({
   type: z.enum(['income', 'expense']),
@@ -349,15 +369,26 @@ export default function NewEntryScreen() {
 
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
   const currencyCodes = Object.keys(options) as CurrencyCode[]
+  const isIncome = type === 'income'
+  const categoryTone = isIncome
+    ? { ink: colors.sageInk, tint: colors.sageTint, border: colors.sageInk }
+    : { ink: colors.burgundyDeep, tint: colors.expenseTint, border: colors.burgundy }
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1, backgroundColor: colors.parchment }}
     >
+      <PaperTexture opacity={0.8} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          ...layout.contentWidth,
+          padding: spacing.lg,
+          gap: spacing.lg,
+          paddingBottom: spacing.huge,
+        }}
       >
         {!isOnline ? (
           <StickyNote label="offline entry" tone="info">
@@ -367,50 +398,69 @@ export default function NewEntryScreen() {
         ) : null}
 
         {!editId ? (
-          <PaperCard style={{ padding: spacing.md, gap: spacing.sm }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}
-            >
-              Choose how to add it
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+          <PaperCard
+            layered
+            tape="gold"
+            tapePosition="top-right"
+            tapeLabel="new entry"
+            style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md }}
+          >
+            <View style={{ gap: 1 }}>
+              <AppText variant="subtitle">How shall we pin it?</AppText>
+              <AppText variant="handSmall" tone="muted">
+                choose a way to add it
+              </AppText>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               {ENTRY_MODES.map((item) => {
                 const active = mode === item.key
+                const disabled = item.key !== 'manual' && !isOnline
+                const tone = MODE_TONE[item.key]
+
                 return (
                   <Pressable
                     key={item.key}
-                    disabled={item.key !== 'manual' && !isOnline}
+                    disabled={disabled}
                     onPress={() => setMode(item.key)}
-                    style={{
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled }}
+                    style={({ pressed }) => ({
                       flex: 1,
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: 4,
-                      borderWidth: 2,
-                      borderStyle: 'dashed',
-                      borderColor: active ? colors.rust : `${colors.ink}25`,
-                      backgroundColor: active ? `${colors.rust}1a` : `${colors.cream}60`,
-                      paddingVertical: 10,
-                      paddingHorizontal: 6,
-                      borderRadius: 2,
-                    }}
+                      minHeight: 82,
+                      paddingVertical: spacing.sm,
+                      paddingHorizontal: spacing.xs,
+                      borderWidth: 1,
+                      borderStyle: active ? 'solid' : 'dashed',
+                      borderColor: active ? tone.border : colors.border,
+                      borderRadius: radius.sm,
+                      backgroundColor: active ? tone.tint : colors.parchment,
+                      opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+                    })}
                   >
-                    <Text style={{ fontSize: 18 }}>{item.icon}</Text>
-                    <Text
+                    <Icon name={item.icon} size={20} color={active ? tone.ink : colors.inkMuted} />
+                    <AppText
+                      variant="bodySmall"
+                      numberOfLines={1}
                       style={{
+                        fontFamily: active ? fonts.bodySemi : fonts.bodyMedium,
                         fontSize: 12,
-                        textAlign: 'center',
-                        color: active ? colors.rustText : `${colors.inkSoft}b3`,
-                        opacity: item.key !== 'manual' && !isOnline ? 0.45 : 1,
-                        fontFamily: fonts.systemBody,
+                        color: active ? tone.ink : colors.inkSoft,
                       }}
                     >
                       {item.label}
-                    </Text>
+                    </AppText>
+                    <AppText
+                      variant="caption"
+                      align="center"
+                      numberOfLines={1}
+                      style={{ fontSize: 9.5, lineHeight: 12, color: active ? tone.ink : colors.inkFaint }}
+                    >
+                      {disabled ? 'needs signal' : item.hint}
+                    </AppText>
                   </Pressable>
                 )
               })}
@@ -422,383 +472,228 @@ export default function NewEntryScreen() {
         {!editId && mode === 'receipt' ? <ReceiptClip onParsed={applyDraft} /> : null}
 
         {mode === 'manual' || editId ? (
-        <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
-          {draftBanner ? (
-            <StickyNote
-              label={draftBanner.mocked ? 'demo draft filled in' : 'draft filled in'}
-              tone={draftBanner.confident ? 'info' : 'warn'}
-            >
-              {draftBanner.confident
-                ? 'Review the details below, then tap "Add to the ledger" to save.'
-                : 'The amount could not be read clearly — enter it below, then tap "Add to the ledger".'}
-            </StickyNote>
-          ) : null}
-          {/* Type toggle */}
-          <View style={{ marginBottom: spacing.xs }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-                marginBottom: 6,
-              }}
-            >
-              What kind of entry?
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable
-                onPress={() => switchType('expense')}
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 2,
-                  borderStyle: 'dashed',
-                  borderColor: type === 'expense' ? colors.rust : `${colors.ink}25`,
-                  backgroundColor: type === 'expense' ? `${colors.rust}1a` : `${colors.cream}60`,
-                  paddingVertical: 10,
-                  borderRadius: 2,
-                }}
+          <PaperCard
+            torn={!editId}
+            style={{ padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg }}
+          >
+            {draftBanner ? (
+              <StickyNote
+                label={draftBanner.mocked ? 'demo draft filled in' : 'draft filled in'}
+                tone={draftBanner.confident ? 'info' : 'warn'}
               >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    color: type === 'expense' ? colors.rustText : `${colors.inkSoft}99`,
-                    fontFamily: fonts.systemBody,
-                  }}
-                >
-                  − Money out
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => switchType('income')}
-                style={{
-                  flex: 1,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 2,
-                  borderStyle: 'dashed',
-                  borderColor: type === 'income' ? colors.sage : `${colors.ink}25`,
-                  backgroundColor: type === 'income' ? `${colors.sage}1a` : `${colors.cream}60`,
-                  paddingVertical: 10,
-                  borderRadius: 2,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    color: type === 'income' ? colors.sageText : `${colors.inkSoft}99`,
-                    fontFamily: fonts.systemBody,
-                  }}
-                >
-                  + Money in
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Amount */}
-          <View style={{ gap: spacing.xs }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}
-            >
-              How much?
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text
-                style={{
-                  fontSize: 18,
-                  color: colors.inkSoft,
-                  fontFamily: fonts.systemBody,
-                }}
-              >
-                {options[selectedCurrency].symbol}
-              </Text>
-              <Controller
-                control={control}
-                name="amount"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <TextInput
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="decimal-pad"
-                    placeholder="0.00"
-                    style={{
-                      flex: 1,
-                      borderBottomWidth: 1.5,
-                      borderColor: `${colors.ink}75`,
-                      paddingVertical: 8,
-                      fontSize: 18,
-                      color: colors.ink,
-                      fontFamily: fonts.systemBody,
-                      minHeight: 44,
-                    }}
-                    placeholderTextColor={`${colors.inkSoft}88`}
-                  />
-                )}
-              />
-            </View>
-            {errors.amount ? (
-              <Text style={{ fontFamily: fonts.systemHand, fontSize: 13, color: colors.rustText }}>
-                {errors.amount.message}
-              </Text>
+                {draftBanner.confident
+                  ? 'Review the details below, then tap "Add to the ledger" to save.'
+                  : 'The amount could not be read clearly — enter it below, then tap "Add to the ledger".'}
+              </StickyNote>
             ) : null}
-          </View>
 
-          {/* Currency */}
-          <View style={{ gap: spacing.xs }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}
-            >
-              In which currency?
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {currencyCodes.map((code) => {
-                const active = selectedCurrency === code
-                return (
-                  <Pressable
+            <View style={{ gap: 1 }}>
+              <AppText variant="label">{editId ? 'Correction' : 'The details'}</AppText>
+              <AppText variant="hand" tone="muted" style={{ fontSize: 16 }}>
+                {editId ? 'fix the line, keep the story' : 'a few lines and it is recorded'}
+              </AppText>
+            </View>
+
+            {/* Type */}
+            <PaperTabs
+              options={[
+                { value: 'expense', label: 'Money out', icon: 'expense' },
+                { value: 'income', label: 'Money in', icon: 'income' },
+              ]}
+              value={type}
+              onChange={switchType}
+            />
+
+            {/* Amount */}
+            <Controller
+              control={control}
+              name="amount"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <TextField
+                  label="How much?"
+                  prefix={options[selectedCurrency].symbol}
+                  emphasis="amount"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  error={errors.amount?.message}
+                  right={
+                    <AppText variant="label" tone="muted">
+                      {selectedCurrency}
+                    </AppText>
+                  }
+                />
+              )}
+            />
+
+            {/* Currency */}
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="label">In which currency?</AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                {currencyCodes.map((code) => (
+                  <Chip
                     key={code}
+                    label={`${code} ${options[code].symbol}`}
+                    active={selectedCurrency === code}
                     onPress={() => {
                       setSelectedCurrency(code)
                       setValue('currency', code)
                     }}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderWidth: 1.5,
-                      borderStyle: 'dashed',
-                      borderColor: active ? colors.rust : `${colors.ink}25`,
-                      backgroundColor: active ? `${colors.rust}1a` : colors.cream,
-                      borderRadius: 2,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontFamily: fonts.systemBody,
-                        color: active ? colors.rustText : colors.inkSoft,
-                      }}
-                    >
-                      {code} ({options[code].symbol})
-                    </Text>
-                  </Pressable>
-                )
-              })}
+                  />
+                ))}
+              </View>
             </View>
-          </View>
 
-          {/* Category */}
-          <View style={{ gap: spacing.xs }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}
-            >
-              Which category?
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {categories.map((cat) => {
-                const active = selectedCategory === cat
-                return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => {
-                      setSelectedCategory(cat)
-                      setValue('category', cat)
-                    }}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
-                      borderWidth: 1.5,
-                      borderStyle: 'dashed',
-                      borderColor: active ? colors.dusty : `${colors.ink}25`,
-                      backgroundColor: active ? `${colors.dusty}20` : colors.cream,
-                      borderRadius: 2,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontFamily: fonts.systemBody,
-                        color: active ? colors.dustyText : colors.inkSoft,
+            {/* Category */}
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="label">Which category?</AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                {categories.map((cat) => {
+                  const active = selectedCategory === cat
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => {
+                        setSelectedCategory(cat)
+                        setValue('category', cat)
                       }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => ({
+                        flexBasis: '31%',
+                        flexGrow: 1,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        minHeight: 68,
+                        paddingVertical: spacing.sm,
+                        paddingHorizontal: 4,
+                        borderWidth: 1,
+                        borderStyle: active ? 'solid' : 'dashed',
+                        borderColor: active ? categoryTone.border : colors.border,
+                        borderRadius: radius.sm,
+                        backgroundColor: active ? categoryTone.tint : colors.parchment,
+                        opacity: pressed ? 0.75 : 1,
+                      })}
                     >
-                      {cat}
-                    </Text>
-                  </Pressable>
-                )
-              })}
+                      <CategoryIcon
+                        category={cat}
+                        size={26}
+                        color={active ? categoryTone.ink : colors.coffee}
+                        background={active ? colors.cream : colors.creamDeep}
+                      />
+                      <AppText
+                        variant="bodySmall"
+                        numberOfLines={1}
+                        style={{
+                          fontFamily: active ? fonts.bodySemi : fonts.bodyMedium,
+                          fontSize: 11,
+                          lineHeight: 14,
+                          color: active ? categoryTone.ink : colors.inkSoft,
+                        }}
+                      >
+                        {cat}
+                      </AppText>
+                    </Pressable>
+                  )
+                })}
+              </View>
+              {errors.category ? (
+                <AppText variant="caption" tone="burgundy">
+                  {errors.category.message}
+                </AppText>
+              ) : null}
             </View>
-            {errors.category ? (
-              <Text style={{ fontFamily: fonts.systemHand, fontSize: 13, color: colors.rustText }}>
-                {errors.category.message}
-              </Text>
-            ) : null}
-          </View>
 
-          {/* Date + time */}
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <View style={{ flex: 1, gap: spacing.xs }}>
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}
-              >
-                Which day?
-              </Text>
+            {/* Date + time */}
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
               <Controller
                 control={control}
                 name="date"
                 render={({ field: { onChange, onBlur, value } }) => (
-                  <TextInput
+                  <TextField
+                    label="Which day?"
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="YYYY-MM-DD"
-                    style={{
-                      borderBottomWidth: 1.5,
-                      borderColor: `${colors.ink}75`,
-                      paddingVertical: 8,
-                      fontSize: 14,
-                      color: colors.ink,
-                      fontFamily: fonts.systemBody,
-                      minHeight: 44,
-                    }}
-                    placeholderTextColor={`${colors.inkSoft}88`}
+                    keyboardType="numbers-and-punctuation"
+                    containerStyle={{ flex: 1 }}
+                    error={errors.date?.message}
                   />
                 )}
               />
-              {errors.date ? (
-                <Text style={{ fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
-                  {errors.date.message}
-                </Text>
-              ) : null}
-            </View>
-
-            <View style={{ width: 110, gap: spacing.xs }}>
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 16,
-                  color: colors.dustyText,
-                }}
-              >
-                What time?
-              </Text>
               <Controller
                 control={control}
                 name="time"
                 render={({ field: { onChange, onBlur, value } }) => (
-                  <TextInput
+                  <TextField
+                    label="What time?"
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="HH:MM"
-                    style={{
-                      borderBottomWidth: 1.5,
-                      borderColor: `${colors.ink}75`,
-                      paddingVertical: 8,
-                      fontSize: 14,
-                      color: colors.ink,
-                      fontFamily: fonts.systemBody,
-                      minHeight: 44,
-                    }}
-                    placeholderTextColor={`${colors.inkSoft}88`}
+                    keyboardType="numbers-and-punctuation"
+                    containerStyle={{ width: 118 }}
+                    error={errors.time?.message}
                   />
                 )}
               />
-              {errors.time ? (
-                <Text style={{ fontFamily: fonts.systemHand, fontSize: 12, color: colors.rustText }}>
-                  {errors.time.message}
-                </Text>
-              ) : null}
             </View>
-          </View>
 
-          {/* Note */}
-          <View style={{ gap: spacing.xs }}>
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 16,
-                color: colors.dustyText,
-              }}
-            >
-              A note for later? (optional)
-            </Text>
+            {/* Note */}
             <Controller
               control={control}
               name="description"
               render={({ field: { onChange, onBlur, value } }) => (
-                <TextInput
+                <TextField
+                  label="A note for later? (optional)"
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
                   placeholder="Sunday market"
-                  style={{
-                    borderBottomWidth: 1.5,
-                    borderColor: `${colors.ink}75`,
-                    paddingVertical: 8,
-                    fontSize: 16,
-                    color: colors.ink,
-                    fontFamily: fonts.systemBody,
-                    minHeight: 44,
-                  }}
-                  placeholderTextColor={`${colors.inkSoft}88`}
+                  maxLength={200}
                 />
               )}
             />
-          </View>
 
-          {displayedSubmitError ? (
-            <StickyNote label="it did not work" tone="warn">
-              {displayedSubmitError}
-            </StickyNote>
-          ) : null}
+            {displayedSubmitError ? (
+              <StickyNote label="it did not work" tone="warn">
+                {displayedSubmitError}
+              </StickyNote>
+            ) : null}
 
-          <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
-            <InkButton
-              variant="primary"
-              onPress={() => void handleSubmit(onSubmit, onInvalid)()}
-              disabled={savePending}
-              style={{ flex: 1 }}
-            >
-              {savePending
-                ? isOnline ? 'Saving…' : 'Waiting to sync…'
-                : editId
-                  ? 'Save correction'
-                  : 'Add to the ledger'}
-            </InkButton>
-            <InkButton
-              onPress={() => router.back()}
-              disabled={savePending}
-            >
-              Cancel
-            </InkButton>
-          </View>
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
+              <InkButton
+                variant="primary"
+                icon={editId ? 'check' : 'plus'}
+                onPress={() => void handleSubmit(onSubmit, onInvalid)()}
+                disabled={savePending}
+                style={{ flex: 1 }}
+              >
+                {savePending
+                  ? isOnline ? 'Saving…' : 'Waiting to sync…'
+                  : editId
+                    ? 'Save correction'
+                    : 'Add to the ledger'}
+              </InkButton>
+              <InkButton
+                onPress={() => router.back()}
+                disabled={savePending}
+              >
+                Cancel
+              </InkButton>
+            </View>
 
-          {type === 'income' ? (
-            <View style={{ marginTop: spacing.xs }}>
-              <StickyNote label="Good to know" tone="info">
+            {isIncome ? (
+              <StickyNote label="good to know" tone="info">
                 Income entries join the month&apos;s total straight away, so the balance
                 updates as soon as this is pinned.
               </StickyNote>
-            </View>
-          ) : null}
-        </PaperCard>
+            ) : null}
+          </PaperCard>
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>

@@ -1,29 +1,29 @@
 /**
- * MonthStepper — flip through months like pages of a diary.
+ * MonthStepper — the page-flip control shared by Today, Ledger and Charts.
  *
- * Matches the web app's `< back | Month Year | forward > | back to today` bar
- * with a native modal picker for jumping straight to any month and year.
+ * It deliberately looks the same everywhere: a paper strip with a chevron on
+ * each end, the month set in Playfair, and a calm "back to today" margin note.
+ * Tapping the month opens the same paper month-picker on every screen.
  */
 
 import { useState } from 'react'
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { useMonth } from '../context/MonthContext'
-import { colors, fonts, spacing } from '../theme/native'
+import { colors, fonts, radius, shadows, spacing } from '../theme/native'
 import { formatMonthTitle } from '../utils/formatDate'
+import { AppText } from './AppText'
+import { Icon } from './Icons'
 import { PaperCard } from './PaperCard'
+import { WashiTape } from './WashiTape'
+import { DashedRule } from './SectionHeader'
 
 const MONTH_NAMES = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ]
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function MonthStepper({ subtitle }: { subtitle?: string }) {
   const {
@@ -43,92 +43,141 @@ export function MonthStepper({ subtitle }: { subtitle?: string }) {
     setPickerOpen(true)
   }
 
+  const closePicker = () => setPickerOpen(false)
+
   return (
     <View style={styles.wrapper}>
-      <View style={styles.row}>
-        <TouchableOpacity
+      <View style={styles.strip}>
+        <Pressable
           onPress={goToPreviousMonth}
+          accessibilityRole="button"
           accessibilityLabel="Previous month"
-          style={styles.stepBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.step, pressed && styles.pressed]}
         >
-          <Text style={styles.stepBtnText}>{'< back'}</Text>
-        </TouchableOpacity>
+          <Icon name="chevron-left" size={17} color={colors.mahogany} />
+        </Pressable>
 
-        <TouchableOpacity
+        <Pressable
           onPress={openPicker}
-          accessibilityLabel="Choose month and year"
-          style={styles.monthBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Choose month and year. Currently ${formatMonthTitle(cursor.year, cursor.month)}`}
+          style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}
         >
-          <Text style={styles.monthText}>
-            {formatMonthTitle(cursor.year, cursor.month)} ▾
-          </Text>
-        </TouchableOpacity>
+          <AppText variant="label" align="center">
+            Viewing
+          </AppText>
+          <View style={styles.monthLine}>
+            <Text style={styles.monthText}>
+              {MONTH_NAMES[cursor.month - 1]} {cursor.year}
+            </Text>
+            <Icon name="chevron-down" size={14} color={colors.inkMuted} />
+          </View>
+        </Pressable>
 
-        <TouchableOpacity
+        <Pressable
           onPress={goToNextMonth}
+          accessibilityRole="button"
           accessibilityLabel="Next month"
-          style={styles.stepBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.step, styles.stepEnd, pressed && styles.pressed]}
         >
-          <Text style={styles.stepBtnText}>{'next >'}</Text>
-        </TouchableOpacity>
+          <Icon name="chevron-right" size={17} color={colors.mahogany} />
+        </Pressable>
       </View>
 
-      <View style={styles.subRow}>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : <View />}
-        {!isCurrentMonth ? (
-          <TouchableOpacity onPress={goToCurrentMonth}>
-            <Text style={styles.todayLink}>back to today</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      {subtitle || !isCurrentMonth ? (
+        <View style={styles.subRow}>
+          {subtitle ? (
+            <AppText variant="handSmall" tone="muted" style={{ flex: 1 }}>
+              {subtitle}
+            </AppText>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          {!isCurrentMonth ? (
+            <Pressable onPress={goToCurrentMonth} hitSlop={8} accessibilityRole="button">
+              <AppText
+                variant="handSmall"
+                tone="burgundy"
+                style={{
+                  textDecorationLine: 'underline',
+                  textDecorationStyle: 'dashed',
+                }}
+              >
+                back to today
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <Modal
         visible={pickerOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setPickerOpen(false)}
+        statusBarTranslucent
+        onRequestClose={closePicker}
       >
-        <Pressable style={styles.backdrop} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.modalCardWrap} onPress={(e) => e.stopPropagation()}>
+        <View style={styles.backdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={closePicker}
+            accessibilityRole="button"
+            accessibilityLabel="Close month picker"
+          />
+          <View style={styles.modalWrap}>
             <PaperCard
-              tape="mustard"
-              tapePosition="top-right"
-              tapeLabel="flip page"
-              style={styles.modalCard}
+              layered
+              tape="gold"
+              tapePosition="top-centre"
+              tapeLabel="flip the page"
+              style={{ padding: spacing.xl, gap: spacing.lg }}
             >
-              <Text style={styles.modalTitle}>Choose a month</Text>
-
-              <View style={styles.yearRow}>
-                <TouchableOpacity
-                  onPress={() => setDraftYear((y) => y - 1)}
-                  style={styles.yearBtn}
-                >
-                  <Text style={styles.stepBtnText}>{'<'}</Text>
-                </TouchableOpacity>
-                <Text style={styles.yearText}>{draftYear}</Text>
-                <TouchableOpacity
-                  onPress={() => setDraftYear((y) => y + 1)}
-                  style={styles.yearBtn}
-                >
-                  <Text style={styles.stepBtnText}>{'>'}</Text>
-                </TouchableOpacity>
+              <View style={{ gap: 2 }}>
+                <AppText variant="label">Ledger pages</AppText>
+                <AppText variant="title">Choose a month</AppText>
               </View>
 
+              <View style={styles.yearRow}>
+                <Pressable
+                  onPress={() => setDraftYear((year) => year - 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous year"
+                  style={({ pressed }) => [styles.yearBtn, pressed && styles.pressed]}
+                >
+                  <Icon name="chevron-left" size={16} color={colors.mahogany} />
+                </Pressable>
+                <Text style={styles.yearText}>{draftYear}</Text>
+                <Pressable
+                  onPress={() => setDraftYear((year) => year + 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next year"
+                  style={({ pressed }) => [styles.yearBtn, pressed && styles.pressed]}
+                >
+                  <Icon name="chevron-right" size={16} color={colors.mahogany} />
+                </Pressable>
+              </View>
+
+              <DashedRule />
+
               <View style={styles.monthGrid}>
-                {MONTH_NAMES.map((name, idx) => {
-                  const monthNumber = idx + 1
-                  const active =
-                    draftYear === cursor.year && monthNumber === cursor.month
+                {MONTH_SHORT.map((name, index) => {
+                  const monthNumber = index + 1
+                  const active = draftYear === cursor.year && monthNumber === cursor.month
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={name}
                       onPress={() => {
                         setMonthYear(draftYear, monthNumber)
-                        setPickerOpen(false)
+                        closePicker()
                       }}
-                      style={[
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={({ pressed }) => [
                         styles.monthCell,
                         active && styles.monthCellActive,
+                        pressed && styles.pressed,
                       ]}
                     >
                       <Text
@@ -139,27 +188,39 @@ export function MonthStepper({ subtitle }: { subtitle?: string }) {
                       >
                         {name}
                       </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   )
                 })}
               </View>
 
               <View style={styles.modalFooter}>
-                <TouchableOpacity
+                <Pressable
                   onPress={() => {
                     goToCurrentMonth()
-                    setPickerOpen(false)
+                    closePicker()
                   }}
+                  accessibilityRole="button"
+                  hitSlop={8}
                 >
-                  <Text style={styles.todayLink}>jump to today</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setPickerOpen(false)}>
-                  <Text style={styles.closeText}>close</Text>
-                </TouchableOpacity>
+                  <AppText
+                    variant="handSmall"
+                    tone="burgundy"
+                    style={{ textDecorationLine: 'underline', textDecorationStyle: 'dashed' }}
+                  >
+                    jump to today
+                  </AppText>
+                </Pressable>
+                <Pressable onPress={closePicker} accessibilityRole="button" hitSlop={8}>
+                  <AppText variant="bodySmall" tone="muted">
+                    close
+                  </AppText>
+                </Pressable>
               </View>
+
+              <WashiTape colour="sage" position="bottom-left" width={54} rotate={4} />
             </PaperCard>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   )
@@ -167,79 +228,69 @@ export function MonthStepper({ subtitle }: { subtitle?: string }) {
 
 const styles = StyleSheet.create({
   wrapper: {
-    gap: 6,
+    gap: spacing.xs,
   },
-  row: {
+  strip: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  stepBtn: {
+    alignItems: 'stretch',
     backgroundColor: colors.cream,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderRadius: radius.md,
+    ...shadows.paper,
   },
-  stepBtnText: {
-    fontFamily: fonts.systemBody,
-    fontSize: 12,
-    color: colors.ink,
+  step: {
+    width: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderRightColor: colors.rule,
   },
-  monthBtn: {
+  stepEnd: {
+    borderRightWidth: 0,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.rule,
+  },
+  monthButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: `${colors.ink}66`,
-    paddingVertical: 6,
+    paddingVertical: 7,
+    gap: 1,
+  },
+  monthLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   monthText: {
-    fontFamily: fonts.systemDisplay,
-    fontSize: 17,
-    fontWeight: 'bold',
+    fontFamily: fonts.displaySemi,
+    fontSize: 16.5,
+    lineHeight: 21,
     color: colors.ink,
+    letterSpacing: 0.2,
   },
   subRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: 2,
     minHeight: 18,
   },
-  subtitle: {
-    fontSize: 12,
-    color: colors.inkSoft,
-  },
-  todayLink: {
-    fontFamily: fonts.systemHand,
-    fontSize: 15,
-    color: colors.rustText,
-    textDecorationLine: 'underline',
-    textDecorationStyle: 'dashed',
+  pressed: {
+    opacity: 0.6,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(59, 47, 47, 0.4)',
+    backgroundColor: colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
+    padding: spacing.xl,
   },
-  modalCardWrap: {
+  modalWrap: {
     width: '100%',
-    maxWidth: 360,
-  },
-  modalCard: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  modalTitle: {
-    fontFamily: fonts.systemDisplay,
-    fontSize: 19,
-    fontWeight: 'bold',
-    color: colors.ink,
+    maxWidth: 380,
   },
   yearRow: {
     flexDirection: 'row',
@@ -248,56 +299,54 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   yearBtn: {
-    backgroundColor: colors.parchment,
+    width: 42,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.parchmentDeep,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 3,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    borderRadius: radius.sm,
   },
   yearText: {
-    fontFamily: fonts.systemDisplay,
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontFamily: fonts.display,
+    fontSize: 24,
+    lineHeight: 29,
     color: colors.ink,
   },
   monthGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   monthCell: {
-    width: '31.5%',
-    paddingVertical: 9,
+    flexBasis: '31%',
+    flexGrow: 1,
+    minHeight: 42,
     alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
-    borderStyle: 'dashed',
     borderColor: colors.border,
-    borderRadius: 2,
+    borderRadius: radius.sm,
     backgroundColor: colors.parchment,
   },
   monthCellActive: {
-    borderColor: colors.rust,
-    backgroundColor: `${colors.rust}1f`,
+    borderColor: colors.burgundy,
+    backgroundColor: colors.expenseTint,
   },
   monthCellText: {
-    fontFamily: fonts.systemBody,
+    fontFamily: fonts.bodyMedium,
     fontSize: 13,
-    color: colors.ink,
+    color: colors.inkSoft,
   },
   monthCellTextActive: {
-    color: colors.rustText,
-    fontWeight: 'bold',
+    fontFamily: fonts.bodySemi,
+    color: colors.burgundyDeep,
   },
   modalFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: spacing.xs,
-  },
-  closeText: {
-    fontFamily: fonts.systemBody,
-    fontSize: 13,
-    color: colors.inkSoft,
   },
 })

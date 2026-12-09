@@ -1,12 +1,16 @@
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native'
+/**
+ * ChoiceModal — a small paper slip for picking one option.
+ *
+ * Used for currencies and expense categories, so it keeps the same cream sheet,
+ * ruled rows and dashed separators as the rest of the journal.
+ */
 
-import { colors, fonts, spacing } from '../theme/native'
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+
+import { colors, spacing } from '../theme/native'
+import { AppText } from './AppText'
+import { Icon } from './Icons'
+import { PaperCard } from './PaperCard'
 
 export interface ChoiceItem {
   value: string
@@ -35,78 +39,116 @@ export function ChoiceModal({
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View
-        style={{
-          flex: 1,
-          justifyContent: 'center',
-          padding: spacing.lg,
-          backgroundColor: 'rgba(25, 28, 24, 0.55)',
-        }}
-      >
+      <View style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close options"
           onPress={onClose}
-          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+          style={StyleSheet.absoluteFill}
         />
-        <View
-          style={{
-            maxHeight: '75%',
-            padding: spacing.lg,
-            backgroundColor: colors.parchment,
-            borderWidth: 1.5,
-            borderColor: colors.ink,
-            borderRadius: 3,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 20,
-              fontWeight: 'bold',
-              color: colors.ink,
-              marginBottom: spacing.md,
-            }}
+        <View style={styles.wrap}>
+          <PaperCard
+            layered
+            tape="gold"
+            tapePosition="top-centre"
+            tapeLabel="choose one"
+            style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.sm }}
           >
-            {title}
-          </Text>
-          <ScrollView keyboardShouldPersistTaps="handled">
-            {items.map((item) => {
-              const selected = item.value === selectedValue
-              return (
-                <Pressable
-                  key={item.value}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    onSelect(item.value)
-                    onClose()
-                  }}
-                  style={{
-                    minHeight: 48,
-                    justifyContent: 'center',
-                    borderBottomWidth: 1,
-                    borderBottomColor: `${colors.ink}25`,
-                    paddingVertical: spacing.sm,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: fonts.systemBody,
-                      fontSize: 16,
-                      color: selected ? colors.sageText : colors.ink,
+            <View style={{ gap: 1 }}>
+              <AppText variant="label">Options</AppText>
+              <AppText variant="title">{title}</AppText>
+            </View>
+
+            <View style={styles.rule} />
+
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: 380 }}
+            >
+              {items.map((item, index) => {
+                const selected = item.value === selectedValue
+                return (
+                  <Pressable
+                    key={item.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      onSelect(item.value)
+                      onClose()
                     }}
+                    style={({ pressed }) => [
+                      styles.row,
+                      index > 0 && styles.rowRule,
+                      pressed && { opacity: 0.6 },
+                    ]}
                   >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </ScrollView>
+                    <AppText
+                      variant="body"
+                      style={{
+                        flex: 1,
+                        color: selected ? colors.burgundyDeep : colors.ink,
+                      }}
+                    >
+                      {item.label}
+                    </AppText>
+                    {selected ? (
+                      <Icon name="check" size={16} color={colors.burgundy} strokeWidth={2} />
+                    ) : null}
+                  </Pressable>
+                )
+              })}
+            </ScrollView>
+
+            <Pressable onPress={onClose} accessibilityRole="button" style={styles.close}>
+              <AppText variant="handSmall" tone="muted">
+                close
+              </AppText>
+            </Pressable>
+          </PaperCard>
         </View>
       </View>
     </Modal>
   )
 }
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    backgroundColor: colors.overlay,
+  },
+  wrap: {
+    width: '100%',
+    maxWidth: 400,
+  },
+  rule: {
+    height: 1,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderBottomColor: colors.ruleStrong,
+    opacity: 0.6,
+    marginVertical: spacing.xs,
+  },
+  row: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  rowRule: {
+    borderTopWidth: 1,
+    borderTopColor: colors.ruleFaint,
+  },
+  close: {
+    alignSelf: 'flex-end',
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.xs,
+  },
+})

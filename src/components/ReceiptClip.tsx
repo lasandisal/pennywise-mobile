@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image, Text, TextInput, View } from 'react-native'
+import { Image, View } from 'react-native'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import * as ImagePicker from 'expo-image-picker'
 
@@ -15,11 +15,15 @@ import { ApiError, api } from '@/api/client'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
+import { AppText } from './AppText'
+import { Icon } from './Icons'
 import { InkButton } from './InkButton'
 import { PaperCard } from './PaperCard'
+import { Stamp } from './Stamp'
 import { StickyNote } from './StickyNote'
+import { TextField } from './Controls'
 import { WashiTape } from './WashiTape'
-import { colors, fonts, spacing } from '@/theme/native'
+import { colors, radius, spacing } from '@/theme/native'
 
 /** Rejected before upload, so a huge photo never leaves the device. */
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -269,28 +273,20 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
 
   return (
     <View style={{ gap: spacing.md }}>
-      <PaperCard tilt={0.4} style={{ padding: spacing.lg, gap: spacing.md }}>
-        <View>
-          <Text
-            style={{
-              fontFamily: fonts.systemDisplay,
-              fontSize: 18,
-              fontWeight: 'bold',
-              color: colors.ink,
-            }}
-          >
-            Read a receipt for me
-          </Text>
-          <Text
-            style={{
-              marginTop: 4,
-              fontFamily: fonts.systemHand,
-              fontSize: 16,
-              color: colors.dustyText,
-            }}
-          >
-            Drop in a photo — a printed receipt or your own handwriting
-          </Text>
+      <PaperCard
+        tape="rose"
+        tapePosition="top-right"
+        tapeLabel="receipt"
+        style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md }}
+      >
+        <View style={{ gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Icon name="camera" size={18} color={colors.burgundy} />
+            <AppText variant="subtitle">Read a receipt for me</AppText>
+          </View>
+          <AppText variant="handSmall" tone="muted">
+            drop in a photo — a printed receipt or your own handwriting
+          </AppText>
         </View>
 
         {mocked ? (
@@ -314,16 +310,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
 
         {/* Live camera preview when permission is granted */}
         {cameraGranted && available !== false ? (
-          <View
-            style={{
-              borderWidth: 1,
-              borderColor: `${colors.ink}30`,
-              borderRadius: 2,
-              overflow: 'hidden',
-              aspectRatio: 4 / 3,
-              backgroundColor: colors.ink,
-            }}
-          >
+          <View style={styles.cameraFrame}>
             <CameraView
               ref={cameraRef}
               style={{ flex: 1 }}
@@ -335,6 +322,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
                 setCameraReady(true)
               }}
             />
+            <WashiTape colour="sage" position="top-left" width={54} rotate={-4} />
+            <WashiTape colour="sage" position="bottom-right" width={54} rotate={-3} />
           </View>
         ) : null}
 
@@ -349,6 +338,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
           <InkButton
             variant="primary"
+            icon="camera"
             onPress={() => void capturePhoto()}
             disabled={!isOnline || reading || available === false || cameraPermanentlyDenied}
             style={{ flexGrow: 1 }}
@@ -361,11 +351,12 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
           </InkButton>
 
           <InkButton
+            icon="archive"
             onPress={() => void pickFromGallery()}
             disabled={!isOnline || reading || available === false}
             style={{ flexGrow: 1 }}
           >
-            Choose from gallery
+            From gallery
           </InkButton>
 
           {preview ? (
@@ -376,44 +367,18 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         </View>
 
         {/* Optional clue for handwritten or ambiguous receipts */}
-        <View>
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: colors.dustyText,
-            }}
-          >
-            Anything to add? (optional)
-          </Text>
-          <TextInput
-            placeholder="Dinner with friends"
-            value={hint}
-            onChangeText={setHint}
-            style={{
-              borderBottomWidth: 1.5,
-              borderColor: `${colors.ink}75`,
-              paddingVertical: 8,
-              fontSize: 14,
-              color: colors.ink,
-              fontFamily: fonts.systemBody,
-              minHeight: 44,
-            }}
-            placeholderTextColor={`${colors.inkSoft}88`}
-            maxLength={200}
-            editable={!reading}
-          />
-        </View>
+        <TextField
+          label="Anything to add? (optional)"
+          placeholder="Dinner with friends"
+          value={hint}
+          onChangeText={setHint}
+          maxLength={200}
+          editable={!reading}
+        />
 
         {preview ? (
           <View style={{ gap: spacing.xs }}>
-            <View
-              style={{
-                backgroundColor: '#ece0c4',
-                borderRadius: 2,
-                overflow: 'hidden',
-              }}
-            >
+            <View style={styles.previewFrame}>
               <Image
                 source={{ uri: preview }}
                 style={{ width: '100%', height: 200 }}
@@ -424,14 +389,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
               </WashiTape>
             </View>
 
-            <Text
-              style={{
-                fontFamily: fonts.systemHand,
-                fontSize: 14,
-                color: colors.dustyText,
-                textAlign: 'center',
-              }}
-            >
+            <AppText variant="handSmall" tone="muted" align="center">
               {reading
                 ? 'Reading the numbers…'
                 : draft
@@ -439,7 +397,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
                     ? 'DEMO reading — check the form, then pin it'
                     : 'Draft filled in — check it before pinning'
                   : 'not read yet'}
-            </Text>
+            </AppText>
           </View>
         ) : null}
 
@@ -468,7 +426,32 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
             to fill in. Everything else was filled in.
           </StickyNote>
         ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <AppText variant="caption">nothing is saved until you pin it</AppText>
+          <Stamp tone="rose">read only</Stamp>
+        </View>
       </PaperCard>
     </View>
   )
+}
+
+const styles = {
+  cameraFrame: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    overflow: 'hidden' as const,
+    aspectRatio: 4 / 3,
+    backgroundColor: colors.ink,
+    position: 'relative' as const,
+  },
+  previewFrame: {
+    backgroundColor: colors.tea,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden' as const,
+    position: 'relative' as const,
+  },
 }

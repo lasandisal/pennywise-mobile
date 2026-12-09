@@ -1,6 +1,6 @@
 /**
- * Ledger — every entry for the selected month (or all time), with filters, edit, and removal.
- * Mirrors the web app's TransactionList using FlatList and TanStack Query.
+ * Ledger — every entry for the selected month (or all time), with filters, edit
+ * and removal. Mirrors the web app's TransactionList using FlatList + TanStack Query.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,8 +8,6 @@ import {
   FlatList,
   Pressable,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -24,22 +22,30 @@ import { useRouter } from 'expo-router'
 import { api } from '@/api/client'
 import { useOnline } from '@/hooks/useOnline'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
-import {
-  type QueuedDeleteVariables,
-  type QueuedRestoreVariables,
+import type {
+  QueuedDeleteVariables,
+  QueuedRestoreVariables,
 } from '@/offline/transactions'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
 import {
+  AppText,
+  CategoryIcon,
+  Chip,
   EmptyState,
   InkButton,
   MonthStepper,
   PaperCard,
+  PaperTabs,
   Stamp,
   StickyNote,
+  TextField,
 } from '@/components'
-import { colors, fonts, spacing } from '@/theme/native'
+import { PageHeader } from '@/components/SectionHeader'
+import { Icon } from '@/components/Icons'
+import { PaperTexture } from '@/components/PaperTexture'
+import { colors, fonts, layout, spacing } from '@/theme/native'
 import {
   formatDateTime,
   formatMonthTitle,
@@ -63,7 +69,7 @@ export default function TransactionsScreen() {
   const { user } = useAuth()
   const isOnline = useOnline()
   const { isBannerVisible } = useConnectionStatus()
-  const { money } = useCurrency()
+  const { convert, money, format } = useCurrency()
   const { cursor } = useMonth()
 
   const [allTime, setAllTime] = useState(false)
@@ -89,16 +95,14 @@ export default function TransactionsScreen() {
     queryKey: allTime
       ? ['transactions', 'all']
       : ['transactions', 'month', cursor.year, cursor.month],
-    queryFn: () => allTime
-      ? api.transactions({ limit: 100 })
-      : api.transactions({ from, to, limit: 100 }),
+    queryFn: () =>
+      allTime ? api.transactions({ limit: 100 }) : api.transactions({ from, to, limit: 100 }),
     enabled: !!user && !showArchived,
   })
   const archivedTransactions = useInfiniteQuery({
     queryKey: ['transactions', 'archived'],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
-      api.transactions({ archived: true, page: pageParam, limit: 100 }),
+    queryFn: ({ pageParam }) => api.transactions({ archived: true, page: pageParam, limit: 100 }),
     getNextPageParam: (lastPage) =>
       lastPage.pagination.page < lastPage.pagination.totalPages
         ? lastPage.pagination.page + 1
@@ -111,12 +115,8 @@ export default function TransactionsScreen() {
   const isRefetching = showArchived
     ? archivedTransactions.isRefetching
     : activeTransactions.isRefetching
-  const error = showArchived
-    ? archivedTransactions.error
-    : activeTransactions.error
-  const refetch = showArchived
-    ? archivedTransactions.refetch
-    : activeTransactions.refetch
+  const error = showArchived ? archivedTransactions.error : activeTransactions.error
+  const refetch = showArchived ? archivedTransactions.refetch : activeTransactions.refetch
   const entries = useMemo(
     () =>
       showArchived
@@ -162,9 +162,7 @@ export default function TransactionsScreen() {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     setUndoEntry(entry)
     undoTimerRef.current = setTimeout(() => {
-      setUndoEntry((current) =>
-        current?._id === entry._id ? null : current,
-      )
+      setUndoEntry((current) => (current?._id === entry._id ? null : current))
       undoTimerRef.current = null
     }, 8000)
   }, [])
@@ -178,9 +176,7 @@ export default function TransactionsScreen() {
       }
       setActionError(null)
       setRestoreNotice(
-        isOnline
-          ? null
-          : 'Entry restored locally. It will sync when you reconnect.',
+        isOnline ? null : 'Entry restored locally. It will sync when you reconnect.',
       )
       runRestore(
         {
@@ -197,9 +193,7 @@ export default function TransactionsScreen() {
           },
           onError: (caught) => {
             setActionError(
-              caught instanceof Error
-                ? caught.message
-                : 'Could not restore that entry.',
+              caught instanceof Error ? caught.message : 'Could not restore that entry.',
             )
           },
         },
@@ -236,17 +230,14 @@ export default function TransactionsScreen() {
   const visible = useMemo(
     () =>
       entries
-        .filter((entry) =>
-          typeFilter === 'all' ? true : entry.type === typeFilter,
-        )
-        .filter((entry) =>
-          categoryFilter ? entry.category === categoryFilter : true,
-        )
-        .filter((entry) =>
-          searchText.trim() === '' ||
-          entry.category.toLowerCase().includes(searchText.toLowerCase()) ||
-          (entry.description ?? '').toLowerCase().includes(searchText.toLowerCase()) ||
-          entry.currency.toLowerCase().includes(searchText.toLowerCase()),
+        .filter((entry) => (typeFilter === 'all' ? true : entry.type === typeFilter))
+        .filter((entry) => (categoryFilter ? entry.category === categoryFilter : true))
+        .filter(
+          (entry) =>
+            searchText.trim() === '' ||
+            entry.category.toLowerCase().includes(searchText.toLowerCase()) ||
+            (entry.description ?? '').toLowerCase().includes(searchText.toLowerCase()) ||
+            entry.currency.toLowerCase().includes(searchText.toLowerCase()),
         )
         .sort(
           (a, b) =>
@@ -255,6 +246,19 @@ export default function TransactionsScreen() {
         ),
     [entries, typeFilter, categoryFilter, searchText],
   )
+
+  const visibleTotals = useMemo(() => {
+    const totals = visible.reduce(
+      (acc, entry) => {
+        const value = convert(entry.amountMinor, entry.currency)
+        if (entry.type === 'income') acc.income += value
+        else acc.expense += value
+        return acc
+      },
+      { income: 0, expense: 0 },
+    )
+    return { ...totals, net: totals.income - totals.expense }
+  }, [visible, convert])
 
   const openEdit = useCallback(
     (entry: Transaction) => {
@@ -288,91 +292,70 @@ export default function TransactionsScreen() {
       )
       const itemPending = pendingEntryKeys.some(
         (keys) =>
-          keys.includes(item._id) ||
-          (!!item.clientId && keys.includes(item.clientId)),
+          keys.includes(item._id) || (!!item.clientId && keys.includes(item.clientId)),
       )
       const actionPending = itemDeletePending || itemPending
 
       return (
         <PaperCard
-          tilt={(item._id.charCodeAt(item._id.length - 1) % 3) - 1}
           style={{
-            padding: spacing.md,
-            marginBottom: spacing.sm,
+            padding: spacing.lg,
+            marginBottom: spacing.md,
+            gap: spacing.sm,
           }}
         >
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'flex-start',
-              gap: spacing.sm,
-            }}
-          >
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Stamp tone={isIncome ? 'sage' : 'rust'}>{item.category}</Stamp>
-                {(item._id.startsWith('local:') || itemPending) ? (
-                  <Text
-                    accessibilityLabel="Waiting to sync"
-                    style={{
-                      paddingHorizontal: 6,
-                      paddingVertical: 2,
-                      borderRadius: 2,
-                      overflow: 'hidden',
-                      backgroundColor: `${colors.mustard}35`,
-                      color: colors.ink,
-                      fontSize: 10,
-                      fontFamily: fonts.systemBody,
-                    }}
-                  >
-                    Waiting to sync
-                  </Text>
-                ) : null}
-                <Text
+          <View style={styles.entryTop}>
+            <CategoryIcon
+              category={item.category}
+              size={36}
+              color={isIncome ? colors.sageInk : colors.burgundy}
+              background={isIncome ? colors.sageTint : colors.roseTint}
+            />
+
+            <View style={styles.entryBody}>
+              <View style={styles.entryTitleRow}>
+                <AppText
+                  variant="bodySmall"
+                  numberOfLines={1}
                   style={{
-                    fontSize: 11,
-                    color: isIncome ? colors.sageText : colors.rustText,
-                    fontFamily: fonts.systemBody,
-                  }}
-                >
-                  {isIncome ? '+ Money in' : '− Money out'}
-                </Text>
-              </View>
-              {item.description ? (
-                <Text
-                  style={{
-                    marginTop: 2,
-                    fontSize: 13,
+                    fontFamily: fonts.bodySemi,
+                    fontSize: 13.5,
                     color: colors.ink,
+                    flexShrink: 1,
                   }}
                 >
+                  {item.category}
+                </AppText>
+                {item._id.startsWith('local:') || itemPending ? (
+                  <Stamp tone="gold">waiting to sync</Stamp>
+                ) : (
+                  <AppText variant="label" tone={isIncome ? 'sage' : 'burgundy'} style={{ fontSize: 8.5 }}>
+                    {isIncome ? 'money in' : 'money out'}
+                  </AppText>
+                )}
+              </View>
+
+              {item.description ? (
+                <AppText variant="bodySmall" numberOfLines={2} style={{ fontSize: 12.5 }}>
                   {item.description}
-                </Text>
+                </AppText>
               ) : null}
-              <Text
-                style={{
-                  marginTop: 2,
-                  fontSize: 11,
-                  color: `${colors.inkSoft}b3`,
-                }}
-              >
+
+              <AppText variant="caption" numberOfLines={1}>
                 {formatDateTime(item.date)}
-                {item.currency !== 'USD' ? ` · stored ${item.currency}` : ''}
-              </Text>
-              {showArchived && item.archivedAt ? (
-                <Text style={{ fontSize: 11, color: colors.rustText }}>
-                  Archived {formatDateTime(item.archivedAt)}
-                </Text>
-              ) : null}
+                {showArchived && item.archivedAt
+                  ? ` · archived ${formatDateTime(item.archivedAt)}`
+                  : item.currency !== 'USD'
+                    ? ` · stored ${item.currency}`
+                    : ''}
+              </AppText>
             </View>
+
             <Text
-              style={{
-                fontFamily: fonts.systemBody,
-                fontSize: 18,
-                fontWeight: 'bold',
-                color: isIncome ? colors.sageText : colors.rustText,
-              }}
+              style={[
+                styles.amount,
+                { color: isIncome ? colors.income : colors.expense },
+              ]}
             >
               {isIncome ? '+' : '−'}
               {money(item.amountMinor, item.currency)}
@@ -380,23 +363,14 @@ export default function TransactionsScreen() {
           </View>
 
           {showArchived ? (
-            <View
-              style={{
-                marginTop: 10,
-                gap: spacing.sm,
-                borderTopWidth: 1,
-                borderColor: `${colors.ink}15`,
-                paddingTop: 8,
-              }}
-            >
-              <Text style={{ fontSize: 12, color: colors.inkSoft }}>
+            <View style={styles.actionBlock}>
+              <AppText variant="caption" style={{ marginBottom: spacing.sm }}>
                 Restoring puts this entry back in your active Ledger and totals.
-              </Text>
+              </AppText>
               <InkButton
                 variant="primary"
-                onPress={() =>
-                  restoreEntry(item, false)
-                }
+                icon="restore"
+                onPress={() => restoreEntry(item, false)}
                 disabled={actionPending}
               >
                 {itemPending
@@ -407,65 +381,39 @@ export default function TransactionsScreen() {
               </InkButton>
             </View>
           ) : (
-            <View
-              style={{
-                marginTop: 10,
-                flexDirection: 'row',
-                gap: 8,
-                borderTopWidth: 1,
-                borderColor: `${colors.ink}15`,
-                paddingTop: 8,
-              }}
-            >
-              <InkButton
+            <View style={styles.rowActions}>
+              <SmallAction
+                icon="pen"
+                label="Correct"
                 onPress={() => openEdit(item)}
                 disabled={!!pendingDelete || actionPending}
-                style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
-              >
-                Correct it
-              </InkButton>
-              <InkButton
-                variant="primary"
+              />
+              <View style={styles.actionDot} />
+              <SmallAction
+                icon="archive"
+                label="Archive"
+                tone="burgundy"
                 onPress={() => {
                   setActionError(null)
                   setPendingDelete(item)
                 }}
                 disabled={!!pendingDelete || actionPending}
-                style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 6 }}
-              >
-                Archive entry
-              </InkButton>
+              />
             </View>
           )}
 
           {confirming ? (
-            <View
-              style={{
-                marginTop: 8,
-                padding: 10,
-                backgroundColor: `${colors.rust}10`,
-                borderWidth: 1.5,
-                borderColor: colors.rust,
-                borderStyle: 'dashed',
-                borderRadius: 2,
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: fonts.systemHand,
-                  fontSize: 18,
-                  color: colors.rustText,
-                  marginBottom: 4,
-                }}
-              >
+            <View style={styles.confirmBox}>
+              <AppText variant="handSmall" tone="burgundy">
                 Archive this entry?
-              </Text>
-              <Text style={{ fontSize: 12, color: colors.inkSoft, marginBottom: 8 }}>
-                {item.category} · {money(item.amountMinor, item.currency)} — it will leave your active Ledger and totals. You can restore it later from Archived.
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              </AppText>
+              <AppText variant="caption" style={{ marginBottom: spacing.sm }}>
+                {item.category} · {money(item.amountMinor, item.currency)} — it will leave
+                your active Ledger and totals. You can restore it later from Archived.
+              </AppText>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <InkButton
-                  variant="primary"
+                  variant="danger"
                   onPress={() => {
                     const variables = {
                       id: item._id,
@@ -482,9 +430,7 @@ export default function TransactionsScreen() {
                         setPendingDelete(null)
                         setActionError(null)
                         setRestoreNotice(null)
-                        if (!archivedOffline) {
-                          showUndo(completedVariables.previous)
-                        }
+                        if (!archivedOffline) showUndo(completedVariables.previous)
                       },
                       onError: (caught) => {
                         setUndoEntry((current) =>
@@ -499,7 +445,7 @@ export default function TransactionsScreen() {
                     })
                   }}
                   disabled={itemDeletePending}
-                  style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  style={{ flex: 1 }}
                 >
                   {itemDeletePending
                     ? isOnline
@@ -508,9 +454,10 @@ export default function TransactionsScreen() {
                     : 'Archive entry'}
                 </InkButton>
                 <InkButton
+                  variant="secondary"
                   onPress={() => setPendingDelete(null)}
                   disabled={itemDeletePending}
-                  style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 6 }}
+                  style={{ flex: 1 }}
                 >
                   Keep it
                 </InkButton>
@@ -537,283 +484,170 @@ export default function TransactionsScreen() {
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
 
   const headerComponent = (
-    <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+    <View style={{ gap: spacing.lg, marginBottom: spacing.md }}>
+      <PageHeader
+        eyebrow={showArchived ? 'The archive' : allTime ? 'Every page' : monthTitle}
+        title={showArchived ? 'Archived Entries' : 'The Ledger'}
+        subtitle={
+          showArchived
+            ? 'torn-out pages, kept in case they matter again'
+            : 'a tidy account of everything pinned'
+        }
+        right={
+          !showArchived ? (
+            <InkButton variant="primary" icon="plus" onPress={() => router.push('/new')}>
+              Pin entry
+            </InkButton>
+          ) : undefined
+        }
+      />
+
+      <PaperTabs
+        value={showArchived ? 'archived' : 'active'}
+        onChange={(next) => {
+          setShowArchived(next === 'archived')
+          setPendingDelete(null)
+          setActionError(null)
+          setRestoreNotice(null)
         }}
-      >
-        <Text
-          style={{
-            fontFamily: fonts.systemDisplay,
-            fontSize: 24,
-            fontWeight: 'bold',
-            color: colors.ink,
-          }}
-        >
-          {showArchived ? 'Archived entries' : 'The Ledger'}
-        </Text>
-        {!showArchived ? (
-          <InkButton variant="primary" onPress={() => router.push('/new')}>
-            + Pin entry
-          </InkButton>
-        ) : (
-          <View style={{ width: 92 }} />
-        )}
-      </View>
-
-      <View style={{ flexDirection: 'row', gap: spacing.xs }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: !showArchived }}
-          onPress={() => {
-            setShowArchived(false)
-            setPendingDelete(null)
-            setActionError(null)
-            setRestoreNotice(null)
-          }}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: !showArchived ? colors.rust : `${colors.ink}30`,
-            backgroundColor: !showArchived ? `${colors.rust}1a` : colors.cream,
-            borderRadius: 2,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: !showArchived ? colors.rustText : colors.inkSoft,
-            }}
-          >
-            Active Ledger
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: showArchived }}
-          onPress={() => {
-            setShowArchived(true)
-            setPendingDelete(null)
-            setActionError(null)
-            setRestoreNotice(null)
-          }}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: showArchived ? colors.rust : `${colors.ink}30`,
-            backgroundColor: showArchived ? `${colors.rust}1a` : colors.cream,
-            borderRadius: 2,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: showArchived ? colors.rustText : colors.inkSoft,
-            }}
-          >
-            Archived · Restore
-          </Text>
-        </Pressable>
-      </View>
-
-      {!showArchived && !allTime ? (
-        <MonthStepper subtitle={`entries in ${monthTitle}`} />
-      ) : null}
+        options={[
+          { value: 'active', label: 'Active ledger', icon: 'book' },
+          { value: 'archived', label: 'Archived', icon: 'archive' },
+        ]}
+      />
 
       {!showArchived ? (
-      <View style={{ flexDirection: 'row', gap: spacing.xs }}>
-        <Pressable
-          onPress={() => setAllTime(false)}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: !allTime ? colors.rust : `${colors.ink}30`,
-            backgroundColor: !allTime ? `${colors.rust}1a` : colors.cream,
-            borderRadius: 2,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: !allTime ? colors.rustText : colors.inkSoft,
-            }}
-          >
-            Selected month
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setAllTime(true)}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            borderWidth: 1.5,
-            borderStyle: 'dashed',
-            borderColor: allTime ? colors.rust : `${colors.ink}30`,
-            backgroundColor: allTime ? `${colors.rust}1a` : colors.cream,
-            borderRadius: 2,
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: fonts.systemHand,
-              fontSize: 15,
-              color: allTime ? colors.rustText : colors.inkSoft,
-            }}
-          >
-            All months
-          </Text>
-        </Pressable>
-      </View>
+        <>
+          {!allTime ? <MonthStepper subtitle={`entries in ${monthTitle}`} /> : null}
+          <PaperTabs
+            value={allTime ? 'all' : 'month'}
+            onChange={(next) => setAllTime(next === 'all')}
+            options={[
+              { value: 'month', label: 'Selected month', icon: 'calendar' },
+              { value: 'all', label: 'All months', icon: 'book' },
+            ]}
+          />
+        </>
       ) : null}
 
       {error ? (
-        <StickyNote label="could not open the ledger" tone="warn">
+        <StickyNote label="the ledger would not open" tone="warn">
           {error instanceof Error ? error.message : 'Unable to load entries.'}
         </StickyNote>
       ) : null}
-
       {actionError ? (
         <StickyNote label="entry action failed" tone="warn">
           {actionError}
         </StickyNote>
       ) : null}
-
       {restoreNotice ? (
-        <StickyNote label="entry restored">
-          {restoreNotice}
-        </StickyNote>
+        <StickyNote label="entry restored">{restoreNotice}</StickyNote>
       ) : null}
 
-      <PaperCard style={{ padding: spacing.md, gap: spacing.md }}>
-        <Text
-          style={{
-            fontFamily: fonts.systemHand,
-            fontSize: 18,
-            color: colors.dustyText,
-          }}
-        >
-          Search every page
-        </Text>
-        <TextInput
+      {visible.length > 0 ? (
+        <PaperCard style={{ paddingVertical: spacing.md, paddingHorizontal: 0 }}>
+          <View style={styles.totalsRow}>
+            <TotalCell
+              label="In"
+              value={format(visibleTotals.income)}
+              tone="sage"
+            />
+            <View style={styles.totalsDivider} />
+            <TotalCell
+              label="Out"
+              value={format(visibleTotals.expense)}
+              tone="burgundy"
+            />
+            <View style={styles.totalsDivider} />
+            <TotalCell
+              label="Net"
+              value={format(visibleTotals.net)}
+              tone={visibleTotals.net < 0 ? 'burgundy' : 'sage'}
+            />
+          </View>
+          <AppText
+            variant="caption"
+            align="center"
+            style={{ marginTop: spacing.sm }}
+          >
+            across {visible.length} shown {visible.length === 1 ? 'entry' : 'entries'}
+          </AppText>
+        </PaperCard>
+      ) : null}
+
+      <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
+        <TextField
+          label="Search every page"
           value={searchText}
           onChangeText={setSearchText}
-          placeholder="Category, note, or currency"
-          style={{
-            borderBottomWidth: 1.5,
-            borderColor: `${colors.ink}75`,
-            paddingVertical: 8,
-            fontSize: 14,
-            color: colors.ink,
-            fontFamily: fonts.systemBody,
-          }}
-          placeholderTextColor={`${colors.inkSoft}88`}
+          placeholder="Category, note or currency"
+          icon="search"
+          autoCapitalize="none"
+          returnKeyType="search"
         />
 
-        <View style={{ flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' }}>
-          {(['all', 'income', 'expense'] as TypeFilter[]).map((next) => {
-            const active = typeFilter === next
-            const label =
-              next === 'all' ? 'All' : next === 'income' ? '+ Money in' : '− Money out'
-            return (
-              <Pressable
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="label">Direction</AppText>
+          <View style={styles.chipRow}>
+            {(['all', 'income', 'expense'] as TypeFilter[]).map((next) => (
+              <Chip
                 key={next}
+                label={
+                  next === 'all' ? 'Everything' : next === 'income' ? 'Money in' : 'Money out'
+                }
+                active={typeFilter === next}
+                tone={next === 'expense' ? 'burgundy' : next === 'income' ? 'sage' : 'coffee'}
                 onPress={() => setTypeFilter(next)}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderWidth: 1.5,
-                  borderStyle: 'dashed',
-                  borderColor: active ? colors.rust : `${colors.ink}30`,
-                  backgroundColor: active ? `${colors.rust}1a` : colors.cream,
-                  borderRadius: 2,
-                }}
-              >
-                <Text
-                  style={{
-                    fontFamily: fonts.systemHand,
-                    fontSize: 15,
-                    color: active ? colors.rustText : colors.inkSoft,
-                  }}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            )
-          })}
+              />
+            ))}
+          </View>
         </View>
 
         {categories.length > 0 ? (
-          <View style={{ flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' }}>
-            <TouchableOpacity
-              onPress={() => setCategoryFilter('')}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderWidth: 1,
-                borderColor: categoryFilter === '' ? colors.dusty : `${colors.ink}25`,
-                backgroundColor: categoryFilter === '' ? `${colors.dusty}20` : 'transparent',
-                borderRadius: 2,
-              }}
-            >
-              <Text style={{ fontSize: 12, color: colors.inkSoft }}>Any category</Text>
-            </TouchableOpacity>
-            {categories.map((cat) => {
-              const active = categoryFilter === cat
-              return (
-                <TouchableOpacity
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="label">Category</AppText>
+            <View style={styles.chipRow}>
+              <Chip
+                label="Any"
+                active={categoryFilter === ''}
+                tone="coffee"
+                onPress={() => setCategoryFilter('')}
+              />
+              {categories.map((cat) => (
+                <Chip
                   key={cat}
-                  onPress={() => setCategoryFilter(active ? '' : cat)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    borderWidth: 1,
-                    borderColor: active ? colors.dusty : `${colors.ink}25`,
-                    backgroundColor: active ? `${colors.dusty}20` : 'transparent',
-                    borderRadius: 2,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: active ? colors.dustyText : colors.inkSoft }}>
-                    {cat}
-                  </Text>
-                </TouchableOpacity>
-              )
-            })}
+                  label={cat}
+                  active={categoryFilter === cat}
+                  tone="coffee"
+                  onPress={() => setCategoryFilter(categoryFilter === cat ? '' : cat)}
+                />
+              ))}
+            </View>
           </View>
         ) : null}
 
-        <Text
-          style={{
-            fontSize: 11,
-            color: `${colors.inkSoft}b3`,
-          }}
-        >
+        <AppText variant="caption" align="right">
           Showing {visible.length} of {entries.length}{' '}
           {entries.length === 1 ? 'entry' : 'entries'}
-        </Text>
+        </AppText>
       </PaperCard>
     </View>
   )
 
   return (
-    <SafeAreaView edges={isBannerVisible ? ['bottom'] : ['top', 'bottom']} style={{ flex: 1, backgroundColor: colors.parchment }}>
+    <SafeAreaView
+      edges={isBannerVisible ? ['bottom'] : ['top', 'bottom']}
+      style={{ flex: 1, backgroundColor: colors.parchment }}
+    >
+      <PaperTexture />
 
       {isLoading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: fonts.systemHand, fontSize: 20, color: colors.inkSoft }}>
-            Turning the page…
-          </Text>
+          <PaperCard style={{ paddingHorizontal: spacing.xxl, paddingVertical: spacing.xl }}>
+            <AppText variant="hand" align="center">
+              turning the page…
+            </AppText>
+          </PaperCard>
         </View>
       ) : (
         <FlatList
@@ -822,7 +656,7 @@ export default function TransactionsScreen() {
           keyExtractor={(item) => item._id}
           ListHeaderComponent={headerComponent}
           ListEmptyComponent={
-            <PaperCard style={{ padding: spacing.md }}>
+            <PaperCard style={{ padding: spacing.sm }}>
               <EmptyState
                 message={
                   entries.length === 0
@@ -837,7 +671,7 @@ export default function TransactionsScreen() {
                   entries.length === 0
                     ? showArchived
                       ? 'Entries you archive will appear here, ready to restore if needed.'
-                      : 'Flip to another month above or tap "+ Pin entry".'
+                      : 'Flip to another month above, or tap "Pin entry".'
                     : undefined
                 }
               />
@@ -861,11 +695,13 @@ export default function TransactionsScreen() {
           onRefresh={() => void refetch()}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            padding: spacing.lg,
-            paddingBottom: spacing.xxxl,
+            ...layout.contentWidth,
+            padding: layout.screenPadding,
+            paddingBottom: layout.bottomInset,
           }}
         />
       )}
+
       {undoEntry ? (
         <View
           pointerEvents="box-none"
@@ -876,7 +712,7 @@ export default function TransactionsScreen() {
             bottom: spacing.md,
           }}
         >
-          <PaperCard style={{ padding: spacing.md }}>
+          <PaperCard layered style={{ padding: spacing.md }}>
             <View
               style={{
                 flexDirection: 'row',
@@ -885,13 +721,10 @@ export default function TransactionsScreen() {
                 gap: spacing.md,
               }}
             >
-              <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
-                Entry archived. Undo is available for 8 seconds.
-              </Text>
-              <InkButton
-                variant="primary"
-                onPress={() => restoreEntry(undoEntry, true)}
-              >
+              <AppText variant="bodySmall" style={{ flex: 1 }}>
+                Entry archived. Undo stays open for 8 seconds.
+              </AppText>
+              <InkButton variant="primary" onPress={() => restoreEntry(undoEntry, true)}>
                 Undo
               </InkButton>
             </View>
@@ -900,4 +733,150 @@ export default function TransactionsScreen() {
       ) : null}
     </SafeAreaView>
   )
+}
+
+/* ── Small pieces ─────────────────────────────────────────────────── */
+
+function TotalCell({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: string
+  tone: 'sage' | 'burgundy'
+}) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+      <AppText variant="label" tone={tone}>
+        {label}
+      </AppText>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{
+          fontFamily: fonts.bodyBold,
+          fontSize: 14.5,
+          color: tone === 'sage' ? colors.income : colors.expense,
+          fontVariant: ['tabular-nums'],
+        }}
+      >
+        {value}
+      </Text>
+    </View>
+  )
+}
+
+function SmallAction({
+  icon,
+  label,
+  onPress,
+  disabled,
+  tone = 'coffee',
+}: {
+  icon: 'pen' | 'archive'
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  tone?: 'coffee' | 'burgundy'
+}) {
+  const color = tone === 'burgundy' ? colors.burgundy : colors.coffee
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        paddingVertical: 4,
+        paddingHorizontal: 2,
+        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
+      })}
+    >
+      <Icon name={icon} size={13} color={color} />
+      <AppText
+        variant="bodySmall"
+        style={{ fontFamily: fonts.bodySemi, fontSize: 11.5, color }}
+      >
+        {label}
+      </AppText>
+    </Pressable>
+  )
+}
+
+const styles = {
+  entryTop: {
+    flexDirection: 'row' as const,
+    alignItems: 'flex-start' as const,
+    gap: spacing.md,
+  },
+  entryBody: {
+    flex: 1,
+    gap: 2,
+  },
+  entryTitleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: spacing.sm,
+    flexWrap: 'wrap' as const,
+  },
+  amount: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    letterSpacing: -0.2,
+    fontVariant: ['tabular-nums' as const],
+  },
+  rowActions: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-end' as const,
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderStyle: 'dashed' as const,
+    borderTopColor: colors.rule,
+    paddingTop: spacing.sm,
+    marginTop: spacing.xxs,
+  },
+  actionDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: colors.inkFaint,
+  },
+  actionBlock: {
+    borderTopWidth: 1,
+    borderStyle: 'dashed' as const,
+    borderTopColor: colors.rule,
+    paddingTop: spacing.sm,
+  },
+  confirmBox: {
+    padding: spacing.md,
+    backgroundColor: colors.expenseTint,
+    borderWidth: 1,
+    borderColor: colors.rose,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.burgundy,
+    borderRadius: 2,
+  },
+  totalsRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    paddingHorizontal: spacing.sm,
+  },
+  totalsDivider: {
+    width: 1,
+    alignSelf: 'stretch' as const,
+    backgroundColor: colors.rule,
+    marginHorizontal: spacing.sm,
+  },
+  chipRow: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: spacing.xs,
+  },
 }
