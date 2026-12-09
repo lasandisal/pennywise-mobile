@@ -1,5 +1,9 @@
 # Pennywise Mobile 💸📖
 
+<p align="center">
+  <img src="assets/images/icon.png" alt="Pennywise piggy-bank app icon" width="132" />
+</p>
+
 **A personal finance tracker with a scrapbook-inspired experience.**
 
 Pennywise Mobile is the mobile application of Pennywise, designed to make managing personal finances simple, organised, and enjoyable. Built with React Native and Expo, it brings the Pennywise experience to mobile devices with a warm, journal-inspired interface.
