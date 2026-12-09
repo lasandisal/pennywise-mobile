@@ -60,7 +60,7 @@ export default function DashboardScreen() {
     }
   }, [cursor.year, cursor.month])
 
-  const { data, isLoading, isRefetching, error, refetch } = useQuery({
+  const { data, isRefetching, error, refetch } = useQuery({
     queryKey: ['transactions', 'month', cursor.year, cursor.month],
     queryFn: () => api.transactions({ from, to, limit: 100 }),
     enabled: !!user,
@@ -123,20 +123,36 @@ export default function DashboardScreen() {
   )
 
   const recent = useMemo(
-    () =>
-      [...entries]
+    () => {
+      const monthStart = new Date(from).getTime()
+      const monthEnd = new Date(to).getTime()
+
+      return allTimeEntries
+        .filter((entry) => {
+          const transactionTime = new Date(entry.date).getTime()
+          return transactionTime >= monthStart && transactionTime <= monthEnd
+        })
         .sort(
           (a, b) =>
             new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
             new Date(b.date).getTime() - new Date(a.date).getTime(),
         )
-        .slice(0, 5),
-    [entries],
+        .slice(0, 5)
+    },
+    [allTimeEntries, from, to],
   )
 
   const isNegative = summary.balanceMinor < 0
   const monthTitle = formatMonthTitle(cursor.year, cursor.month)
   const monthMax = Math.max(summary.incomeMinor, summary.expenseMinor, 1)
+  const isRecentLoading = !allTimeData || (hasNextPage && !isAllTimeError)
+  const recentCaption = isRecentLoading
+    ? `the latest pages in ${monthTitle}`
+    : isAllTimeError
+      ? `could not confirm the latest entries in ${monthTitle}`
+      : recent.length === 0
+        ? `nothing pinned in ${monthTitle} yet`
+        : `the ${recent.length === 1 ? 'newest recorded entry' : `${recent.length} newest recorded entries`} in ${monthTitle}`
   const today = new Date()
   const dateLine = today.toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -175,6 +191,7 @@ export default function DashboardScreen() {
           eyebrow="Personal ledger"
           title="Today's Page"
           subtitle={dateLine}
+          icon="book"
           right={<Stamp tone="coffee">private</Stamp>}
         />
 
@@ -252,6 +269,8 @@ export default function DashboardScreen() {
             caption={`${monthTitle} · ${summary.entryCount} ${
               summary.entryCount === 1 ? 'entry' : 'entries'
             }`}
+            icon="calendar"
+            iconTone="gold"
             action={
               <Stamp tone={isNegative ? 'burgundy' : 'sage'}>
                 {isNegative ? 'overspent' : 'on track'}
@@ -348,8 +367,10 @@ export default function DashboardScreen() {
         {/* ── Recent entries ────────────────────────────────────── */}
         <View style={{ gap: spacing.md }}>
           <SectionHeader
-            title="Recently pinned"
-            caption="the latest entries in this month"
+            title="Latest entries"
+            caption={recentCaption}
+            icon="pin"
+            iconTone="burgundy"
             action={
               <InkButton
                 variant="ghost"
@@ -361,10 +382,16 @@ export default function DashboardScreen() {
             }
           />
 
-          {isLoading ? (
+          {isRecentLoading ? (
             <PaperCard style={{ padding: spacing.lg }}>
               <AppText variant="hand" align="center" tone="muted">
-                turning the page…
+                gathering the latest entries…
+              </AppText>
+            </PaperCard>
+          ) : isAllTimeError ? (
+            <PaperCard style={{ padding: spacing.lg }}>
+              <AppText variant="hand" align="center" tone="muted">
+                unable to confirm the latest five. pull down to retry.
               </AppText>
             </PaperCard>
           ) : recent.length === 0 ? (
@@ -460,7 +487,10 @@ function FigureTile({
   }[tone]
 
   return (
-    <PaperCard style={{ flexGrow: 1, flexBasis: '46%', minWidth: 148, padding: spacing.md, gap: 3 }}>
+    <PaperCard
+      containerStyle={{ flexBasis: '46%', flexGrow: 1 }}
+      style={{ padding: spacing.md, gap: 3 }}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View
           style={{

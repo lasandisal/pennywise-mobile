@@ -64,9 +64,17 @@ export function MonthStepper({ subtitle }: { subtitle?: string }) {
           accessibilityLabel={`Choose month and year. Currently ${formatMonthTitle(cursor.year, cursor.month)}`}
           style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}
         >
-          <AppText variant="label" align="center">
-            Viewing
-          </AppText>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
+            }}
+          >
+            <Icon name="calendar" size={12} color={colors.inkFaint} strokeWidth={1.6} />
+            <AppText variant="label">Viewing</AppText>
+          </View>
           <View style={styles.monthLine}>
             <Text style={styles.monthText}>
               {MONTH_NAMES[cursor.month - 1]} {cursor.year}

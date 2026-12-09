@@ -18,6 +18,7 @@ import { PaperTexture } from './PaperTexture'
 import { PaperCard } from './PaperCard'
 import { WashiTape } from './WashiTape'
 import { AppText } from './AppText'
+import { Colophon } from './Colophon'
 import { colors, spacing } from '../theme/native'
 
 type AuthShellProps = {
@@ -87,6 +88,9 @@ export function AuthShell({ title, subtitle, children, tape = 'gold' }: AuthShel
               <AppText variant="caption" align="center">
                 Small entries, kept faithfully, add up to a story.
               </AppText>
+              <View style={{ marginTop: spacing.md }}>
+                <Colophon />
+              </View>
             </View>
           </View>
         </ScrollView>

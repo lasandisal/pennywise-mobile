@@ -44,6 +44,10 @@ export type IconName =
   | 'lock'
   | 'receipt'
   | 'seal'
+  | 'pin'
+  | 'key'
+  | 'logout'
+  | 'note'
 
 type IconProps = {
   name: IconName
@@ -317,6 +321,39 @@ function renderIcon(name: IconName, p: StrokeProps, color: string) {
           <Circle cx="12" cy="10" r="5.5" {...p} />
           <Path d="M9.5 14.5L8 21l4-2 4 2-1.5-6.5" {...p} />
           <Circle cx="12" cy="10" r="2" {...p} />
+        </>
+      )
+    case 'pin':
+      return (
+        <>
+          <Path d="M9.2 4.2h5.6l-.6 5 3.3 3.2H6.5l3.3-3.2z" {...p} />
+          <Line x1="12" y1="12.4" x2="12" y2="20.5" {...p} />
+        </>
+      )
+    case 'key':
+      return (
+        <>
+          <Circle cx="7.3" cy="12" r="3.3" {...p} />
+          <Line x1="10.6" y1="12" x2="20.5" y2="12" {...p} />
+          <Line x1="16.6" y1="12" x2="16.6" y2="15.4" {...p} />
+          <Line x1="19.8" y1="12" x2="19.8" y2="14.4" {...p} />
+        </>
+      )
+    case 'logout':
+      return (
+        <>
+          <Path d="M13 4.2H5v15.6h8" {...p} />
+          <Path d="M16.2 8.3L20 12l-3.8 3.7" {...p} />
+          <Line x1="9.5" y1="12" x2="20" y2="12" {...p} />
+        </>
+      )
+    case 'note':
+      return (
+        <>
+          <Path d="M5 4h14v10.5L14.5 20H5z" {...p} />
+          <Path d="M19 14.5h-4.5V20" {...p} />
+          <Line x1="8" y1="9" x2="16" y2="9" {...p} />
+          <Line x1="8" y1="12.5" x2="13.5" y2="12.5" {...p} />
         </>
       )
     default:

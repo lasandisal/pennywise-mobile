@@ -26,7 +26,10 @@ type PaperCardProps = Omit<ViewProps, 'children' | 'style'> & {
   lined?: boolean
   /** Torn bottom edge, used sparingly on hero pages. */
   torn?: boolean
+  /** Surface styling: padding, background, gap. */
   style?: StyleProp<ViewStyle>
+  /** Layout styling for the outer wrapper — use for flex/grid sizing. */
+  containerStyle?: StyleProp<ViewStyle>
 }
 
 export function PaperCard({
@@ -39,12 +42,14 @@ export function PaperCard({
   lined = false,
   torn = false,
   style,
+  containerStyle,
   ...props
 }: PaperCardProps) {
   return (
     <View
       style={[
         styles.outer,
+        containerStyle,
         tilt ? { transform: [{ rotate: `${tilt}deg` }] } : null,
       ]}
     >
@@ -109,6 +114,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '0.35deg' }],
   },
   sheet: {
+    flexGrow: 1,
     backgroundColor: colors.cream,
     borderWidth: 1,
     borderColor: colors.border,

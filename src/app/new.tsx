@@ -406,7 +406,10 @@ export default function NewEntryScreen() {
             style={{ padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md }}
           >
             <View style={{ gap: 1 }}>
-              <AppText variant="subtitle">How shall we pin it?</AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <Icon name="pin" size={16} color={colors.burgundy} strokeWidth={1.7} />
+                <AppText variant="subtitle">How shall we pin it?</AppText>
+              </View>
               <AppText variant="handSmall" tone="muted">
                 choose a way to add it
               </AppText>

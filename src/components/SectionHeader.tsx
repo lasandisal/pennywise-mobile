@@ -7,6 +7,7 @@
 
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { AppText } from './AppText'
+import { Icon, type IconName } from './Icons'
 import { colors, spacing } from '../theme/native'
 
 export function PageHeader({
@@ -14,19 +15,23 @@ export function PageHeader({
   title,
   subtitle,
   right,
+  icon,
   style,
 }: {
   eyebrow?: string
   title: string
   subtitle?: string
   right?: React.ReactNode
+  icon?: IconName
   style?: StyleProp<ViewStyle>
 }) {
   return (
     <View style={[styles.pageHeader, style]}>
       <View style={styles.topRow}>
         <View style={styles.eyebrow}>
-          {eyebrow ? <AppText variant="label">{eyebrow}</AppText> : <View />}
+          {icon ? <Icon name={icon} size={14} color={colors.goldInk} strokeWidth={1.6} /> : null}
+          {eyebrow ? <AppText variant="label">{eyebrow}</AppText> : null}
+          {!icon && !eyebrow ? <View /> : null}
         </View>
         {right}
       </View>
@@ -41,17 +46,36 @@ export function SectionHeader({
   title,
   caption,
   action,
+  icon,
+  iconTone = 'muted',
   style,
 }: {
   title: string
   caption?: string
   action?: React.ReactNode
+  icon?: IconName
+  iconTone?: 'muted' | 'sage' | 'burgundy' | 'coffee' | 'gold'
   style?: StyleProp<ViewStyle>
 }) {
+  const iconColors = {
+    muted: colors.inkFaint,
+    sage: colors.sageInk,
+    burgundy: colors.burgundy,
+    coffee: colors.coffee,
+    gold: colors.goldInk,
+  } as const
+
   return (
     <View style={[styles.sectionHeader, style]}>
       <View style={{ flex: 1 }}>
-        <AppText variant="subtitle">{title}</AppText>
+        <View style={styles.titleRow}>
+          {icon ? (
+            <Icon name={icon} size={15} color={iconColors[iconTone]} strokeWidth={1.7} />
+          ) : null}
+          <AppText variant="subtitle" style={{ flexShrink: 1 }}>
+            {title}
+          </AppText>
+        </View>
         {caption ? (
           <AppText variant="handSmall" tone="muted" style={{ marginTop: 1 }}>
             {caption}
@@ -106,5 +130,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: spacing.md,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
 })

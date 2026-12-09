@@ -101,7 +101,7 @@ export default function LoginScreen() {
 
       <InkButton
         variant="primary"
-        icon="book"
+        icon="key"
         onPress={() => handleSubmit(onSubmit)()}
         disabled={signingIn || !isOnline}
         style={{ marginTop: spacing.xs }}

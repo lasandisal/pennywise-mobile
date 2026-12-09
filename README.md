@@ -76,7 +76,7 @@ The dashboard (`src/app/(tabs)/index.tsx`) is the home screen. It shows:
    - **Money in** — Total income for the month (sage).
    - **Money out** — Total expenses for the month (rust).
    - **The vault** — Current value of all active investments/holdings, independent of the selected month (dusty).
-4. **Recently pinned** — The 5 most recent entries for the selected month, each shown as a paper slip with category stamp, amount (sage = income, rust = expense), and date.
+4. **Latest entries** — Up to 5 entries most recently added within the selected month, ordered by when they were recorded. Their transaction dates remain visible, including for backdated entries.
 5. **Floating "+" button** — Bottom-right. Opens the **New Entry** screen to pin a new transaction.
 
 ### 4. Ledger — Every Entry
@@ -487,3 +487,11 @@ Pennywise Mobile is under active development and uses the Pennywise REST backend
 ---
 
 **Pennywise Mobile** — Making every little entry part of a bigger story. 💗
+
+---
+
+## Contact & licence
+
+Questions, feedback or bug reports: [lasandisalwathura.me](https://lasandisalwathura.me)
+
+© 2026 Pennywise. All rights reserved.

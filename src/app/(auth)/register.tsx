@@ -127,7 +127,7 @@ export default function RegisterScreen() {
 
       <InkButton
         variant="primary"
-        icon="plus"
+        icon="pen"
         onPress={() => handleSubmit(onSubmit)()}
         disabled={signingInLocal || !isOnline}
         style={{ marginTop: spacing.xs }}

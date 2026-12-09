@@ -11,6 +11,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
   AppText,
+  Colophon,
   InkButton,
   PaperCard,
   Stamp,
@@ -68,6 +69,7 @@ export default function SettingsScreen() {
           eyebrow="The back pages"
           title="The Keeper"
           subtitle="how this journal is kept"
+          icon="settings"
           right={<Stamp tone="gold">{user?.role ?? 'reader'}</Stamp>}
         />
 
@@ -135,6 +137,8 @@ export default function SettingsScreen() {
           <SectionHeader
             title="Display currency"
             caption="choose how amounts are shown across your pages"
+            icon="coin"
+            iconTone="gold"
           />
 
           <View style={{ gap: spacing.sm }}>
@@ -211,24 +215,23 @@ export default function SettingsScreen() {
 
         {/* ── Sign out ──────────────────────────────────────────── */}
         <PaperCard style={{ padding: spacing.xl, gap: spacing.md }}>
-          <SectionHeader title="Close the ledger" caption="leave your pages exactly as they are" />
+          <SectionHeader
+            title="Close the ledger"
+            caption="leave your pages exactly as they are"
+            icon="seal"
+            iconTone="burgundy"
+          />
           <AppText variant="bodySmall">
             Signing out clears the stored token on this device. Your entries stay safely in
             your account.
           </AppText>
-          <InkButton variant="danger" icon="lock" onPress={logout}>
+          <InkButton variant="danger" icon="logout" onPress={logout}>
             Sign out
           </InkButton>
         </PaperCard>
 
-        <View style={{ alignItems: 'center', gap: 2, marginTop: spacing.xs }}>
-          <AppText variant="handSmall" tone="faint" align="center">
-            Pennywise · a pocket money journal
-          </AppText>
-          <View style={{ width: 60, height: 1, backgroundColor: colors.ruleStrong, opacity: 0.4 }} />
-          <AppText variant="caption" tone="faint" align="center">
-            version 1.0 · kept with care
-          </AppText>
+        <View style={{ marginTop: spacing.xs }}>
+          <Colophon showTagline />
         </View>
       </ScrollView>
     </SafeAreaView>

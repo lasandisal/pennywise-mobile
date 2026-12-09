@@ -158,6 +158,7 @@ export default function ActivityScreen() {
               <PageHeader
                 eyebrow="The daybook"
                 title="Margin Notes"
+                icon="note"
                 subtitle="a chronological trail of every change"
                 right={<Stamp tone="coffee">history</Stamp>}
               />

@@ -19,10 +19,12 @@ import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
   AppText,
   EmptyState,
+  Icon,
   MonthStepper,
   PaperCard,
   Stamp,
   StickyNote,
+  type IconName,
 } from '@/components'
 import { PageHeader, SectionHeader, DashedRule } from '@/components/SectionHeader'
 import { PaperBar } from '@/components/PaperBar'
@@ -119,6 +121,7 @@ function Donut({
 function CategoryBreakdownCard({
   title,
   caption,
+  icon,
   tape,
   slices,
   currency,
@@ -128,6 +131,7 @@ function CategoryBreakdownCard({
 }: {
   title: string
   caption: string
+  icon: IconName
   tape: 'rose' | 'sage'
   slices: { name: string; value: number }[]
   currency: ReturnType<typeof useCurrency>['display']
@@ -150,7 +154,17 @@ function CategoryBreakdownCard({
         <AppText variant="label" tone={tape === 'rose' ? 'burgundy' : 'sage'}>
           {tape === 'rose' ? 'Money out' : 'Money in'}
         </AppText>
-        <AppText variant="subtitle">{title}</AppText>
+        <View style={styles.breakdownTitleRow}>
+          <Icon
+            name={icon}
+            size={15}
+            color={tape === 'rose' ? colors.burgundy : colors.sageInk}
+            strokeWidth={1.7}
+          />
+          <AppText variant="subtitle" style={{ flexShrink: 1 }}>
+            {title}
+          </AppText>
+        </View>
         <AppText variant="handSmall" tone="muted">
           {caption}
         </AppText>
@@ -420,6 +434,7 @@ export default function ChartsScreen() {
           eyebrow="Charts & tallies"
           title="Scrapbook of the Month"
           subtitle={`${monthTitle}, read in ${display}`}
+          icon="chart"
           right={<Stamp tone="gold">{display}</Stamp>}
         />
 
@@ -447,7 +462,12 @@ export default function ChartsScreen() {
         ) : (
           <View style={{ gap: layout.cardGap }}>
             <PaperCard style={{ padding: spacing.xl, gap: spacing.md }}>
-              <SectionHeader title="The month in three lines" caption={monthTitle} />
+              <SectionHeader
+                title="The month in three lines"
+                caption={monthTitle}
+                icon="book"
+                iconTone="gold"
+              />
               <View style={styles.summaryRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="label" tone="sage">
@@ -496,6 +516,7 @@ export default function ChartsScreen() {
             <CategoryBreakdownCard
               title="Where it went"
               caption="spending by category"
+              icon="pie"
               tape="rose"
               slices={expenseSlices}
               currency={display}
@@ -507,6 +528,7 @@ export default function ChartsScreen() {
             <CategoryBreakdownCard
               title="Where it came from"
               caption="income by category"
+              icon="coin"
               tape="sage"
               slices={incomeSlices}
               currency={display}
@@ -524,6 +546,8 @@ export default function ChartsScreen() {
               <SectionHeader
                 title="How the month ran"
                 caption="running balance across the latest active days"
+                icon="trend"
+                iconTone="sage"
               />
               <RunningBalanceChart
                 series={balanceSeries}
@@ -546,6 +570,11 @@ export default function ChartsScreen() {
 }
 
 const styles = {
+  breakdownTitleRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 7,
+  },
   donutRow: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,

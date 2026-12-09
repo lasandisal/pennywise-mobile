@@ -488,6 +488,7 @@ export default function TransactionsScreen() {
       <PageHeader
         eyebrow={showArchived ? 'The archive' : allTime ? 'Every page' : monthTitle}
         title={showArchived ? 'Archived Entries' : 'The Ledger'}
+        icon="book"
         subtitle={
           showArchived
             ? 'torn-out pages, kept in case they matter again'
