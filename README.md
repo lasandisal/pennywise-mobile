@@ -395,7 +395,13 @@ npx expo start -c
 
 ## 📦 EAS Builds
 
-The project already has `eas.json` profiles; do not run `build:configure` again.
+### Latest build
+
+Install the newest Android build from EAS:
+
+**[Pennywise — latest Android build →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/3f3fb48a-b877-471d-bf79-a5db3467b106)**
+
+Open the link on an Android device, download the APK, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
 
 ### Internal Android APK for device testing
 
