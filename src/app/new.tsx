@@ -113,11 +113,17 @@ export default function NewEntryScreen() {
     description?: string | string[]
     date?: string | string[]
     time?: string | string[]
+    mode?: string | string[]
   }>()
 
   const editId = pickParam(params.id)
   const entryClientId = pickParam(params.clientId)
   const isOnline = useOnline()
+  const requestedMode = pickParam(params.mode)
+  const startingMode: EntryMode =
+    requestedMode === 'voice' || requestedMode === 'receipt'
+      ? requestedMode
+      : 'manual'
   const initialType: TransactionType =
     pickParam(params.type) === 'income' ? 'income' : 'expense'
   const initialCurrency = toCurrencyCode(pickParam(params.currency) ?? display)
@@ -132,7 +138,7 @@ export default function NewEntryScreen() {
       ? toDateInputValue(now)
       : `${cursor.year}-${String(cursor.month).padStart(2, '0')}-01`)
 
-  const [mode, setMode] = useState<EntryMode>('manual')
+  const [mode, setMode] = useState<EntryMode>(startingMode)
   const [draftBanner, setDraftBanner] = useState<ReceiptDraft | null>(null)
   const [type, setType] = useState<TransactionType>(initialType)
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(initialCurrency)

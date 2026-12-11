@@ -136,9 +136,10 @@ The Charts screen (`src/app/(tabs)/charts.tsx`) shows visual summaries:
 
 ### 8. Settings
 
-The Settings screen (`src/app/(tabs)/settings.tsx`) has two cards:
+The Settings screen (`src/app/(tabs)/settings.tsx`) has preference and account cards:
 
 - **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved in SecureStore and stays selected until changed. Changing display currency does **not** rewrite stored amounts; entries are converted for display using the app's local reference rates.
+- **Evening check-in** — Optionally receive one local reminder each day. It is off by default; turning it on explains and requests notification permission, and the time can be changed (default **8:30 PM**). The selected clock time follows the phone's current time zone. Tapping the reminder opens the Type, Say, and Scan choices; voice or receipt details remain a draft until reviewed and saved. The preference is kept per account on this phone, and its scheduled reminder is canceled when you sign out. If Android cannot create Pennywise's notification category, the reminder uses Android's default category instead.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
 
 ### 9. Receipt Scanning — "Read a receipt for me"

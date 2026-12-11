@@ -42,6 +42,13 @@
           "imageWidth": 180
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "evening-entry-reminders",
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-secure-store",
       "expo-speech-recognition",
       "expo-camera"

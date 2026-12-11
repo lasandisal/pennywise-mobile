@@ -6,10 +6,11 @@
  * etc.). Once authenticated, they see the (tabs) group and modal screens.
  */
 
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { useEffect } from 'react'
-import { Stack } from 'expo-router'
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { router, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import * as Notifications from 'expo-notifications'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { useIsRestoring } from '@tanstack/react-query'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -36,11 +37,68 @@ import {
   queryClient,
   resumeOfflineMutations,
 } from '@/offline/queryClient'
+import { EVENING_REMINDER_TYPE } from '@/utils/eveningReminder'
+
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  })
+}
 
 function RootNavigator() {
   const { user, initialising } = useAuth()
   const isRestoringCache = useIsRestoring()
   const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
+  const handledReminderRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || initialising || isRestoringCache) return
+
+    let active = true
+    const handleResponse = (response: Notifications.NotificationResponse) => {
+      const notification = response.notification
+      if (
+        notification.request.content.data?.type !== EVENING_REMINDER_TYPE ||
+        handledReminderRef.current === notification.request.identifier
+      ) {
+        return
+      }
+
+      handledReminderRef.current = notification.request.identifier
+      if (
+        user &&
+        notification.request.content.data?.userId === user.id
+      ) {
+        router.push({
+          pathname: '/new',
+          params: { mode: 'manual' },
+        })
+      }
+      void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) =>
+        console.error('Could not clear the handled reminder notification.', error),
+      )
+    }
+
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener(handleResponse)
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (active && response) handleResponse(response)
+      })
+      .catch((error: unknown) =>
+        console.error('Could not read the opened reminder notification.', error),
+      )
+
+    return () => {
+      active = false
+      subscription.remove()
+    }
+  }, [initialising, isRestoringCache, user])
 
   useEffect(() => {
     if (!justReconnected) return

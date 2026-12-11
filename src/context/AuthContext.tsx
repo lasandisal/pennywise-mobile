@@ -34,6 +34,10 @@ import {
   setOfflineQueueSessionActive,
 } from '../offline/queryClient'
 import { SecureStore } from '../utils/secureStore'
+import {
+  cancelEveningReminders,
+  syncEveningReminder,
+} from '../utils/eveningReminder'
 import type { AuthUser } from '../types'
 
 export type LoginResult =
@@ -113,7 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setOfflineQueueSessionActive(false)
     setUser(null)
     setError('Your session expired. Please sign in again.')
-  }, [])
+    void cancelEveningReminders(user?.id).catch((caught: unknown) =>
+      console.error('Could not cancel reminders for the expired session.', caught),
+    )
+  }, [user])
 
   useEffect(
     () => setSessionExpiredHandler(expireSession),
@@ -161,6 +168,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) {
           setOfflineQueueSessionActive(true)
           setUser(profile)
+          void syncEveningReminder(profile.id).catch((caught: unknown) =>
+            console.error('Could not restore the evening reminder.', caught),
+          )
         }
       } catch (caught) {
         console.error('Could not restore the saved sign-in.', caught)
@@ -198,6 +208,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await SecureStore.setAuthUser(JSON.stringify(signedInUser))
         setOfflineQueueSessionActive(true)
         setUser(signedInUser)
+        void syncEveningReminder(signedInUser.id).catch((caught: unknown) =>
+          console.error('Could not schedule the evening reminder.', caught),
+        )
         void prefetchRecentOfflineData()
       }
 
@@ -243,6 +256,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await SecureStore.setAuthUser(JSON.stringify(signedInUser))
           setOfflineQueueSessionActive(true)
           setUser(signedInUser)
+          void syncEveningReminder(signedInUser.id).catch((caught: unknown) =>
+            console.error('Could not schedule the evening reminder.', caught),
+          )
           void prefetchRecentOfflineData()
         }
 
@@ -282,6 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const refreshToken = await getRefreshToken()
         await clearOfflineData()
+        await cancelEveningReminders(user?.id)
         await Promise.all([clearTokens(), SecureStore.deleteAuthUser()])
         setUser(null)
         setError(null)

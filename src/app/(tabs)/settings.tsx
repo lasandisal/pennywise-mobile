@@ -2,8 +2,17 @@
  * Settings — preferences and the signed-in reader's details.
  */
 
-import { useCallback, useState } from 'react'
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Switch,
+  Text,
+  View,
+} from 'react-native'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { useCurrency } from '@/context/CurrencyContext'
@@ -15,6 +24,7 @@ import {
   Colophon,
   InkButton,
   PaperCard,
+  PickerField,
   Stamp,
   StickyNote,
 } from '@/components'
@@ -23,6 +33,26 @@ import { Icon } from '@/components/Icons'
 import { PaperTexture } from '@/components/PaperTexture'
 import { colors, fonts, layout, spacing } from '@/theme/native'
 import type { CurrencyCode } from '@/utils/money'
+import {
+  DEFAULT_REMINDER_TIME,
+  getEveningReminderSettings,
+  setEveningReminderSettings,
+  type EveningReminderSettings,
+} from '@/utils/eveningReminder'
+
+function dateForReminderTime(time: string) {
+  const [hours, minutes] = time.split(':').map(Number)
+  const date = new Date()
+  date.setHours(hours, minutes, 0, 0)
+  return date
+}
+
+function formatReminderTime(time: string) {
+  return dateForReminderTime(time).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
 
 export default function SettingsScreen() {
   const { display, setDisplay, options, base, rates } = useCurrency()
@@ -30,6 +60,16 @@ export default function SettingsScreen() {
   const { isBannerVisible } = useConnectionStatus()
   const [currencyError, setCurrencyError] = useState<string | null>(null)
   const [savingCurrency, setSavingCurrency] = useState(false)
+  const [reminder, setReminder] = useState<EveningReminderSettings>({
+    enabled: false,
+    time: DEFAULT_REMINDER_TIME,
+  })
+  const [draftReminderTime, setDraftReminderTime] = useState(DEFAULT_REMINDER_TIME)
+  const [reminderError, setReminderError] = useState<string | null>(null)
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null)
+  const [reminderLoading, setReminderLoading] = useState(true)
+  const [savingReminder, setSavingReminder] = useState(false)
+  const [showReminderTimePicker, setShowReminderTimePicker] = useState(false)
 
   const handleCurrencyPress = useCallback(
     async (code: CurrencyCode) => {
@@ -49,6 +89,71 @@ export default function SettingsScreen() {
 
   const initial = (user?.name ?? 'P').trim().charAt(0).toUpperCase()
   const rate = rates[display].toLocaleString('en-US', { maximumFractionDigits: 4 })
+  const localTimeZone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || 'your phone’s local time'
+
+  useEffect(() => {
+    const userId = user?.id
+    if (!userId) return
+
+    let active = true
+    void getEveningReminderSettings(userId)
+      .then((settings) => {
+        if (!active) return
+        setReminder(settings)
+        setDraftReminderTime(settings.time)
+      })
+      .catch((caught: unknown) => {
+        console.error('Could not load evening reminder settings.', caught)
+        if (active) {
+          setReminderError('Could not load your reminder settings. Please try again.')
+        }
+      })
+      .finally(() => {
+        if (active) setReminderLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  const saveReminder = useCallback(
+    async (next: EveningReminderSettings) => {
+      const userId = user?.id
+      if (!userId) return
+      setSavingReminder(true)
+      setReminderError(null)
+      setReminderNotice(null)
+      try {
+        const result = await setEveningReminderSettings(userId, next)
+        if (!result.saved) {
+          setReminderError(
+            'Notifications are turned off for Pennywise. Allow them in your phone settings, then try again.',
+          )
+          return
+        }
+        setReminder(next)
+        setDraftReminderTime(next.time)
+        if (result.usingDefaultAndroidChannel) {
+          setReminderNotice(
+            'The reminder is on, using Android’s default notification category because Pennywise could not create its own in this app preview.',
+          )
+        }
+        setShowReminderTimePicker(false)
+      } catch (caught) {
+        console.error('Could not update the evening reminder.', caught)
+        setReminderError(
+          caught instanceof Error
+            ? caught.message
+            : 'Could not update the reminder. Please try again.',
+        )
+      } finally {
+        setSavingReminder(false)
+      }
+    },
+    [user],
+  )
 
   const confirmSignOut = useCallback(() => {
     const pendingWrites = getPendingTransactionWriteState()
@@ -251,6 +356,132 @@ export default function SettingsScreen() {
             amount. Switching {display} to another currency shows the same entries
             converted — it never rewrites or double-converts them.
           </StickyNote>
+        </PaperCard>
+
+        {/* ── Evening reminder ──────────────────────────────────── */}
+        <PaperCard
+          tape="sage"
+          tapePosition="top-left"
+          tapeLabel="a gentle nudge"
+          style={{ padding: spacing.xl, gap: spacing.md }}
+        >
+          <SectionHeader
+            title="Evening check-in"
+            caption="a quiet reminder to save today’s spending"
+            icon="clock"
+            iconTone="sage"
+          />
+
+          <StickyNote label="only if you want it" tone="info">
+            Pennywise can send one daily reminder at your chosen time. We ask for
+            notification permission only when you turn this on, and use it only for this
+            reminder. Tapping it opens the entry form; anything you type, say, or scan
+            stays a draft until you review and save it.
+          </StickyNote>
+
+          {Platform.OS === 'web' ? (
+            <StickyNote label="mobile reminder" tone="info">
+              Daily reminders are available in the Pennywise app on your phone.
+            </StickyNote>
+          ) : (
+            <>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.md,
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText variant="bodySmall" style={{ fontFamily: fonts.bodySemi }}>
+                    Remind me every evening
+                  </AppText>
+                  <AppText variant="caption">
+                    {reminder.enabled
+                      ? `At ${formatReminderTime(reminder.time)} · ${localTimeZone}`
+                      : 'Off until you turn it on'}
+                  </AppText>
+                </View>
+                <Switch
+                  value={reminder.enabled}
+                  onValueChange={(enabled) =>
+                    void saveReminder({
+                      enabled,
+                      time: draftReminderTime,
+                    })
+                  }
+                  disabled={reminderLoading || savingReminder}
+                  accessibilityLabel="Evening check-in reminder"
+                  accessibilityState={{
+                    checked: reminder.enabled,
+                    disabled: reminderLoading || savingReminder,
+                  }}
+                  trackColor={{ false: colors.ruleStrong, true: colors.sage }}
+                  thumbColor={reminder.enabled ? colors.sageInk : colors.cream}
+                />
+              </View>
+
+              <PickerField
+                label="Reminder time"
+                value={formatReminderTime(draftReminderTime)}
+                accessibilityLabel={`Choose reminder time, currently ${formatReminderTime(draftReminderTime)}`}
+                onPress={() => setShowReminderTimePicker(true)}
+              />
+              {showReminderTimePicker ? (
+                <View style={{ gap: spacing.sm }}>
+                  <DateTimePicker
+                    value={dateForReminderTime(draftReminderTime)}
+                    mode="time"
+                    presentation={Platform.OS === 'android' ? 'dialog' : 'inline'}
+                    accentColor={colors.sageInk}
+                    onValueChange={(_, selectedDate) => {
+                      if (selectedDate) {
+                        const hours = String(selectedDate.getHours()).padStart(2, '0')
+                        const minutes = String(selectedDate.getMinutes()).padStart(2, '0')
+                        setDraftReminderTime(`${hours}:${minutes}`)
+                      }
+                      if (Platform.OS === 'android') {
+                        setShowReminderTimePicker(false)
+                      }
+                    }}
+                    onDismiss={() => setShowReminderTimePicker(false)}
+                  />
+                  {Platform.OS === 'ios' ? (
+                    <InkButton
+                      onPress={() => setShowReminderTimePicker(false)}
+                      style={{ alignSelf: 'flex-end' }}
+                    >
+                      Done
+                    </InkButton>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {draftReminderTime !== reminder.time ? (
+                <InkButton
+                  variant="primary"
+                  onPress={() =>
+                    void saveReminder({ ...reminder, time: draftReminderTime })
+                  }
+                  disabled={savingReminder}
+                >
+                  {savingReminder ? 'Saving time…' : 'Save reminder time'}
+                </InkButton>
+              ) : null}
+            </>
+          )}
+
+          {reminderNotice ? (
+            <StickyNote label="reminder enabled" tone="info">
+              {reminderNotice}
+            </StickyNote>
+          ) : null}
+          {reminderError ? (
+            <StickyNote label="reminder not updated" tone="warn">
+              {reminderError}
+            </StickyNote>
+          ) : null}
         </PaperCard>
 
         {/* ── Sign out ──────────────────────────────────────────── */}
