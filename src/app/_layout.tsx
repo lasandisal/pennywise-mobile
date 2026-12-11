@@ -30,6 +30,7 @@ import { MonthProvider } from '@/context/MonthContext'
 import { colors, fonts, spacing } from '@/theme/native'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { OfflineSyncNotice } from '@/components/OfflineSyncNotice'
+import { BudgetAlertBridge } from '@/components/BudgetAlertBridge'
 import { ConnectionStatusProvider, useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { CoffeeRing } from '@/components/PaperTexture'
 import {
@@ -38,6 +39,7 @@ import {
   resumeOfflineMutations,
 } from '@/offline/queryClient'
 import { EVENING_REMINDER_TYPE } from '@/utils/eveningReminder'
+import { BUDGET_ALERT_TYPE } from '@/utils/budgetAlerts'
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -54,7 +56,7 @@ function RootNavigator() {
   const { user, initialising } = useAuth()
   const isRestoringCache = useIsRestoring()
   const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
-  const handledReminderRef = useRef<string | null>(null)
+  const handledNotificationRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (Platform.OS === 'web' || initialising || isRestoringCache) return
@@ -62,25 +64,29 @@ function RootNavigator() {
     let active = true
     const handleResponse = (response: Notifications.NotificationResponse) => {
       const notification = response.notification
+      const data = notification.request.content.data
+      const type = data?.type
+
       if (
-        notification.request.content.data?.type !== EVENING_REMINDER_TYPE ||
-        handledReminderRef.current === notification.request.identifier
+        (type !== EVENING_REMINDER_TYPE && type !== BUDGET_ALERT_TYPE) ||
+        handledNotificationRef.current === notification.request.identifier
       ) {
         return
       }
 
-      handledReminderRef.current = notification.request.identifier
-      if (
-        user &&
-        notification.request.content.data?.userId === user.id
-      ) {
-        router.push({
-          pathname: '/new',
-          params: { mode: 'manual' },
-        })
+      handledNotificationRef.current = notification.request.identifier
+      if (user && data?.userId === user.id) {
+        if (type === BUDGET_ALERT_TYPE) {
+          router.push('/budgets')
+        } else {
+          router.push({
+            pathname: '/new',
+            params: { mode: 'manual' },
+          })
+        }
       }
       void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) =>
-        console.error('Could not clear the handled reminder notification.', error),
+        console.error('Could not clear the handled notification.', error),
       )
     }
 
@@ -91,7 +97,7 @@ function RootNavigator() {
         if (active && response) handleResponse(response)
       })
       .catch((error: unknown) =>
-        console.error('Could not read the opened reminder notification.', error),
+        console.error('Could not read the opened notification.', error),
       )
 
     return () => {
@@ -128,10 +134,13 @@ function RootNavigator() {
         <OfflineBanner mode={isOnline ? 'online' : 'offline'} />
       ) : null}
       <OfflineSyncNotice />
+      <BudgetAlertBridge />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.parchment } }}>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="vault" />
+          <Stack.Screen name="budgets" />
+          <Stack.Screen name="letter" />
           <Stack.Screen
             name="new"
             options={{

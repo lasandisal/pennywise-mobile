@@ -2,6 +2,7 @@
 
 export { AppText } from './AppText'
 export { AuthShell } from './AuthShell'
+export { BudgetEnvelopeCard } from './BudgetEnvelopeCard'
 export { Chip, PaperTabs, PickerField, TextField } from './Controls'
 export { ChoiceModal } from './ChoiceModal'
 export { Colophon } from './Colophon'

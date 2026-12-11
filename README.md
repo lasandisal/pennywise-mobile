@@ -10,10 +10,52 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 
 > Your money, your story, your little financial journal. ✨
 
+<p align="center">
+  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6b4a7201-328e-48ca-91ae-2f11902df395">
+    <img src="https://img.shields.io/badge/Download-Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the latest Android APK" />
+  </a>
+</p>
+
+<p align="center">
+  <strong>Mobile</strong><br />
+  <img src="https://img.shields.io/badge/React_Native-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React Native" />
+  <img src="https://img.shields.io/badge/Expo-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo" />
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Expo_Router-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo Router" />
+  <img src="https://img.shields.io/badge/TanStack_Query-FF4154?style=flat-square&logo=reactquery&logoColor=white" alt="TanStack Query" />
+  <br /><br />
+  <strong>Backend</strong><br />
+  <img src="https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Express-000000?style=flat-square&logo=express&logoColor=white" alt="Express" />
+  <img src="https://img.shields.io/badge/MongoDB_Atlas-47A248?style=flat-square&logo=mongodb&logoColor=white" alt="MongoDB Atlas" />
+  <img src="https://img.shields.io/badge/Mongoose-880000?style=flat-square&logo=mongodb&logoColor=white" alt="Mongoose" />
+  <img src="https://img.shields.io/badge/JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white" alt="JWT" />
+  <img src="https://img.shields.io/badge/OpenAI-412991?style=flat-square&logo=openai&logoColor=white" alt="OpenAI" />
+  <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+</p>
+
+## 🌱 Why I built Pennywise
+
+I was tired of keeping my money in three disconnected places — a notes app for daily spending, a spreadsheet for savings, and a shoebox of receipts. Pennywise brings all of it into one account and makes recording an entry quick enough that I actually keep up with it.
+
+What makes it different:
+
+- **Spending and saving live together** — the ledger covers everyday income and expenses, while the Vault tracks savings and investments: what you put in, what they are worth now, withdrawals, and archived holdings.
+- **No form-filling if you don't want to** — scan a receipt or speak an entry, and Pennywise extracts the amount, merchant, category, date and note into a draft you review before saving.
+- **A reminder that opens the page** — turn on one daily evening notification at a time you choose; tapping it takes you straight to a blank entry, so recording takes seconds.
+- **A paper envelope for every category** — set a monthly limit per category and watch it fill from your cached spending. Pennywise nudges you once at 80% and once at 100%, even when you are offline.
+- **A monthly letter, not a dashboard** — the top category, the biggest single expense, and savings against last month are written into a handwritten page from the entries already on your phone. No AI call, so it reads the same offline.
+- **Your transactions keep working offline** — add, edit or delete entries with no connection; changes queue on the device and sync automatically when you reconnect.
+- **Multi-currency without rewriting history** — every entry keeps its original amount and currency. Changing the display currency converts totals and charts for viewing only; the stored records never change.
+- **One month across the whole app** — Today, Ledger and Charts share the same month, while the all-time net is calculated from your entire history and every change leaves an activity trail.
+- **Duplicate protection** — Pennywise warns you before saving an entry that looks like one you already logged.
+- **Readable numbers** — charts always pair colour with plain figures, so a takeaway never depends on telling similar shades apart.
+
 ---
 
 ## 📖 Table of Contents
 
+- [Why I built Pennywise](#-why-i-built-pennywise)
 - [Full App Workflow](#-full-app-workflow)
 - [Offline & Sync Workflow](#-offline--sync-workflow)
 - [How the Backend Connects to the UI](#-how-the-backend-connects-to-the-ui)
@@ -63,7 +105,7 @@ Login / Register → API request → Backend validates → Access token returned
 - **Reset Password:** `POST /api/auth/reset-password` — uses the code and new password to reset.
 
 **Auth gating:** The root `Stack` uses `Stack.Protected` guards:
-- `guard={!!user}` — only authenticated users can see `(tabs)` and `new` screens.
+- `guard={!!user}` — only authenticated users can see `(tabs)`, `new`, `vault`, `budgets`, and `letter` screens.
 - `guard={!user}` — only unauthenticated users can see `(auth)` screens.
 
 If a user tries to access a tab screen while logged out, they are redirected to `/login`.  
@@ -80,8 +122,10 @@ The dashboard (`src/app/(tabs)/index.tsx`) is the home screen. It shows:
    - **Money in** — Total income for the month (sage).
    - **Money out** — Total expenses for the month (rust).
    - **The vault** — Current value of all active investments/holdings, independent of the selected month (dusty).
-4. **Latest entries** — Up to 5 entries most recently added within the selected month, ordered by when they were recorded. Their transaction dates remain visible, including for backdated entries.
-5. **Floating "+" button** — Bottom-right. Opens the **New Entry** screen to pin a new transaction.
+4. **Envelopes** — Up to three monthly budget envelopes with the highest usage, each showing spent against its limit and a paper progress bar. **Manage** opens the envelope drawer, where every expense category can be given a monthly limit.
+5. **The monthly letter** — A sealed-letter card with a handwritten preview of the month; opens the full letter screen.
+6. **Latest entries** — Up to 5 entries from the selected month, ordered by when they were recorded (newest first). Their transaction dates remain visible, including for backdated entries.
+7. **Floating "+" button** — Bottom-right. Opens the **New Entry** screen to pin a new transaction.
 
 ### 4. Ledger — Every Entry
 
@@ -142,7 +186,29 @@ The Settings screen (`src/app/(tabs)/settings.tsx`) has preference and account c
 - **Evening check-in** — Optionally receive one local reminder each day. It is off by default; turning it on explains and requests notification permission, and the time can be changed (default **8:30 PM**). The selected clock time follows the phone's current time zone. Tapping the reminder opens the Type, Say, and Scan choices; voice or receipt details remain a draft until reviewed and saved. The preference is kept per account on this phone, and its scheduled reminder is canceled when you sign out. If Android cannot create Pennywise's notification category, the reminder uses Android's default category instead.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
 
-### 9. Receipt Scanning — "Read a receipt for me"
+### 9. Budget Envelopes — The Envelope Drawer
+
+The Envelope Drawer (`src/app/budgets.tsx`) gives every expense category an optional monthly limit:
+
+- **A limit per category** — Food, Rent, Utilities, Transport, Entertainment, Health, Shopping, and Other can each hold a different monthly amount. Limits are saved on this phone per account and repeat every month until changed.
+- **Paper progress** — Each envelope shows spending for the selected month, how much is left, and a ruled progress bar. It turns gold at **80%** and burgundy once the envelope is full; over-spending is shown as a positive "over" figure instead of hiding the overrun.
+- **Cached, offline progress** — Spending is calculated from the same month query as Today, already cached on the device. The envelopes keep filling offline, including entries that are still queued to sync.
+- **Two local nudges** — If envelope alerts are allowed, Pennywise posts one local notification when a category crosses **80%** and another at **100%**. Each threshold speaks once per month; raising a limit or deleting an entry below a threshold lets a future crossing alert again.
+- **A dashboard summary** — Today shows the three envelopes with the highest usage, with **Manage** opening the full drawer.
+- **Currency-safe limits** — A limit is stored with the currency it was entered in, so changing the display currency converts the envelope instead of rewriting the saved limit.
+
+### 10. Monthly Letter — A Page from Your Own Numbers
+
+The monthly letter (`src/app/letter.tsx`) turns the selected month into a short handwritten note. It is computed entirely on the phone from the cached month entries:
+
+- **Top category** — the category with the largest converted expense total, with its share of the month's spending.
+- **Biggest page** — the single largest expense, including its note, category and date.
+- **Savings versus last month** — savings here means income minus expenses for the month, not the Vault. The letter compares it with the previous month's net, and explains when last month's page is empty, still loading, or not saved on this phone.
+- **Handwritten, not generated** — Caveat text and typed financial figures sit on the journal paper. No AI request is made for this screen.
+- **Offline by design** — both the selected month and the previous month come from the existing month query cache. If last month's page is absent offline, the letter says so instead of failing.
+- **A dashboard invitation** — Today shows a sealed-letter card with a one-line preview and opens `/letter`.
+
+### 11. Receipt Scanning — "Read a receipt for me"
 
 The Receipt Clip (`src/components/ReceiptClip.tsx`) lets you scan a paper receipt with your phone's camera and have it pre-fill a new entry:
 
@@ -152,7 +218,7 @@ The Receipt Clip (`src/components/ReceiptClip.tsx`) lets you scan a paper receip
 - **Pre-fill only** — The reading pre-fills the New Entry form but is never saved until you review it and tap "Add to the ledger."
 - **Amount confidence** — If the model couldn't read the amount confidently, the amount field is left blank for you to fill in manually.
 
-### 10. Voice Dictation — "Speak it in"
+### 12. Voice Dictation — "Speak it in"
 
 The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction using your device's microphone:
 
@@ -167,13 +233,13 @@ The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction u
 
 1. **Cache data while online.** TanStack Query fetches transactions, investments, and activity from the backend. Successful results and paused transaction writes are persisted in AsyncStorage without a seven-day expiry, so time offline alone does not discard unsent work. Cached reads can be stale until the server is reachable again. After login, the app prefetches three recent months of transactions, the first archived page, investments, and recent activity.
 2. **Detect connectivity.** NetInfo reports device internet availability independently of the signed-in session. The app displays an offline banner only when connectivity is unavailable and a brief green banner when it returns. TanStack Query separately pauses queued writes until both connectivity and an authenticated session are available.
-3. **Keep working with cached data.** The Ledger and dashboard continue to use cached transactions. Create, edit, archive, restore, and undo transaction actions update the cache optimistically and queue their server mutations while offline.
+3. **Keep working with cached data.** The Ledger and dashboard continue to use cached transactions. Create, edit, archive, restore, and undo transaction actions update the cache optimistically and queue their server mutations while offline. Budget envelopes use the same cached month data, so their progress and 80%/100% alerts keep working offline too. The monthly letter is assembled from those cached entries as well, including the previous month when it has been saved on the phone.
 4. **Replay safely.** Transaction writes share a mutation scope so they replay in order. New entries receive a UUID `clientId`; the backend uses it to make retried creates idempotent and avoid duplicates. Edits include the transaction revision they were based on. The backend applies an edit only if that revision is still current; otherwise it returns a conflict, the optimistic edit is rolled back, the latest data is refetched, and the user is told to review and reapply the change. Changes are never silently merged or overwritten.
 5. **Refresh after reconnect.** Paused mutations resume only when both connectivity and an authenticated session are available. Once writes sync, transaction and activity queries refresh from the backend. A rejected queued write is rolled back and shown in a persistent in-app notice with a dismiss action; activity events are server-generated and appear after sync rather than being added optimistically.
 6. **Protect pending work.** Sign out is blocked while writes are pending unless the user explicitly chooses to discard them; unresolved sync notices must also be reviewed and dismissed. If a refresh token is no longer valid, queued writes remain persisted and paused; the app asks the user to sign in again and prevents a different account from replaying those writes. Users can explicitly discard the old queue before switching accounts.
 7. **Clear on completed sign out.** After there are no pending writes (or the user explicitly discards them), logout removes the persisted query cache and queue from the device. Tokens remain in SecureStore, not in the query cache.
 
-Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. The Vault can show previously cached holdings offline, but it is read-only; investment changes and withdrawals require internet and are not queued.
+Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. The Vault can show previously cached holdings offline, but it is read-only; investment changes and withdrawals require internet and are not queued. Budget envelopes and the monthly letter are local to the phone: limits, progress, threshold alerts, and the letter's arithmetic all continue to work without a connection.
 
 ---
 
@@ -259,6 +325,7 @@ User taps "Sign in"
 
 - **Access token:** Kept in memory for requests and persisted in `expo-secure-store`.
 - **Refresh token and saved account profile:** Stored in `expo-secure-store`; refresh tokens rotate through the backend.
+- **Budget envelopes:** Monthly limits, the alert preference, and the per-month threshold record live in AsyncStorage under the signed-in account. They never go to the backend and are not part of the transaction queue.
 - **On logout:** The sign-out action removes this phone's saved pages and session only after pending changes are synced or explicitly discarded. If the session expires, pending changes stay on the phone and pause until the same account signs in again. A network error alone does not log the user out.
 
 ---
@@ -295,9 +362,11 @@ This is a common point of confusion. Here is the distinction:
 | Verify Email | `/(auth)/verify-email` | Enter 6-digit OTP code |
 | Forgot Password | `/(auth)/forgot-password` | Send reset code to email |
 | Reset Password | `/(auth)/reset-password` | Set new password with code |
-| **Dashboard** | `/(tabs)/index` | Month balance, figure cards, recent entries, + button |
+| **Dashboard** | `/(tabs)/index` | Month balance, figure cards, envelopes, monthly letter, recent entries, + button |
 | **Ledger** | `/(tabs)/transactions` | Active and archived entries, filter, edit, restore |
 | **Vault** | `/vault` | Active holdings, archived holdings, and restore |
+| **Budget Envelopes** | `/budgets` | Per-category monthly limits, progress, and threshold alerts |
+| **Monthly Letter** | `/letter` | Handwritten local summary of top category, biggest expense, and savings vs last month |
 | **Charts** | `/(tabs)/charts` | Category bars and daily running balance |
 | **Activity** | `/(tabs)/activity` | Read-only chronological event history |
 | **Settings** | `/(tabs)/settings` | Display currency, user profile, sign out |
@@ -307,6 +376,10 @@ This is a common point of confusion. Here is the distinction:
 
 ## 🛠️ Tech Stack
 
+Pennywise is two deployables: the **Expo / React Native app** in this repository and a separate **Express API** (`pennywise-backend`).
+
+### 📱 Mobile app (this repository)
+
 | Area | Technology | Use in Pennywise |
 |------|------------|-------------------|
 | Mobile runtime | React Native 0.88, React 19, Expo SDK 58, TypeScript | Cross-platform application and native device builds. |
@@ -314,16 +387,47 @@ This is a common point of confusion. Here is the distinction:
 | Server state and offline writes | TanStack Query v5, `@tanstack/react-query-persist-client` | Query caching, persisted cache, optimistic transactions, and paused mutation replay. |
 | Connectivity | `@react-native-community/netinfo` | Feeds online/offline state into TanStack Query. |
 | Device persistence | AsyncStorage and Expo SecureStore | AsyncStorage persists selected query data and paused writes; SecureStore holds tokens, profile, and display currency. |
+| Budget envelopes | TanStack Query month cache + AsyncStorage | Per-category monthly limits stored per account, with progress computed from already-cached transactions so it works offline. |
+| Envelope alerts | `expo-notifications` | Local 80% and 100% alerts evaluated on the phone from cached spending, deduplicated once per threshold per month. |
+| Monthly letter | Local aggregation of TanStack Query month data | Top category, biggest expense, and savings comparison written into a handwritten page; no AI request or backend endpoint. |
 | Forms and validation | React Hook Form, Zod, `@hookform/resolvers` | Validates entry and authentication forms before submitting. |
-| Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-crypto` | Receipt capture/gallery selection, native speech recognition, and transaction client IDs. |
+| Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-notifications`, `expo-crypto` | Receipt capture/gallery selection, native speech recognition, the daily evening reminder, and transaction client IDs. |
 | UI | React Native components, `StyleSheet`, `FlatList`, custom theme/components | Scrapbook presentation, lists, and custom bar visualizations. |
 | App state | React Context | Authentication, selected display currency, and selected month. |
 | API client | `fetch` + typed API helpers | Authenticated requests to the Pennywise REST API, including timeout and session refresh handling. |
-| Backend (separate service) | Express, Mongoose, MongoDB Atlas, JWT | Authentication, finance data, activity history, and receipt/voice parsing endpoints. |
-| Backend hosting | Vercel | Hosts the API consumed by the mobile app. |
 | Native builds | EAS Build | Cloud builds for internal Android APKs and store-ready production artifacts. |
 
 Charts are rendered with React Native views and lists; this app does not use a third-party charting package.
+
+### 🔐 Backend API (`pennywise-backend`)
+
+| Area | Technology | What it does here |
+|------|------------|-------------------|
+| Runtime | Node.js | Runs the server. |
+| Language | TypeScript (7.0.2) | Typed code, compiled with `tsc` to `dist/`. |
+| Framework | Express 5.3 | REST API, routing, middleware. |
+| Database | MongoDB Atlas | Cloud database. |
+| ODM | Mongoose 9 | Schemas, models, indexes, validation. |
+| Validation | Zod 4 | Checks request bodies (`src/validators/`). |
+| Authentication | `jsonwebtoken` | Short-lived JWT access tokens (15 min by default). |
+| Password security | `bcryptjs` | Password hashing. |
+| Refresh tokens | Node `crypto` (`utils/crypto.ts`) | Random refresh tokens, stored only as SHA-256 hashes. |
+| Email | Nodemailer (SMTP) | Sends the 6-digit verification and reset codes. |
+| Security headers | Helmet | Standard HTTP security headers. |
+| CORS | `cors` | One allowed browser origin from `CORS_ORIGIN`. |
+| Config | `dotenv` | Reads environment variables. |
+| AI features | OpenAI-compatible API or Gemini, called with plain `fetch` | Receipt and voice parsing, with fallback providers (default model `gpt-4o-mini`). |
+| Dev tools | `tsx` | Runs TypeScript with auto-restart (`npm run dev`). |
+| Hosting | Vercel (serverless Express), with a `railway.json` for Railway | HTTPS API for the mobile app. |
+
+### ✉️ Reminders & message delivery
+
+| Surface | Technology | What it does |
+|---------|------------|--------------|
+| Evening check-in reminder | `expo-notifications` | Schedules one local notification per day at the user's chosen time, kept per account on the device. Tapping it opens a blank entry, and the reminder is cancelled on sign-out. |
+| Envelope threshold alerts | `expo-notifications` (on-device) | Posts one local notification when cached spending crosses 80% and 100% of a category's monthly limit. Each threshold is announced once per month, and tapping the alert opens the envelope drawer. |
+| Verification & reset codes | Nodemailer (backend) | Sends the 6-digit email codes used to verify accounts and reset passwords. |
+| AI draft capture | OpenAI-compatible API / Gemini (backend) | Turns a receipt photo or voice transcript into an editable entry draft — never saved without review. |
 
 ---
 
@@ -336,15 +440,17 @@ src/
 │   ├── (auth)/             # Login, registration, email verification, password reset
 │   ├── (tabs)/             # Dashboard, Ledger, Charts, Activity, Settings
 │   ├── new.tsx             # Create/edit transaction modal
-│   └── vault.tsx           # Investment holdings
+│   ├── vault.tsx           # Investment holdings
+│   ├── budgets.tsx         # Monthly budget envelopes and threshold alerts
+│   └── letter.tsx          # Local monthly letter from cached entries
 ├── api/                    # API client and endpoint methods
 ├── components/             # Shared scrapbook UI, forms, receipt and voice clips
 ├── context/                # Auth, currency, and selected-month state
-├── hooks/                  # Online and connection status hooks
+├── hooks/                  # Connection status and local budget envelope hooks
 ├── offline/                # Persisted QueryClient and transaction mutation defaults
 ├── theme/                  # Colors, typography, and native design tokens
 ├── types.ts                # Shared mobile API/domain types
-└── utils/                  # Money, date, secure storage, and statistics helpers
+└── utils/                  # Money, dates, storage, statistics, budgets, alerts, and letters
 ```
 
 ---
@@ -401,11 +507,11 @@ npx expo start -c
 
 ## 📦 EAS Builds
 
-### Latest build
+### Latest APK
 
-Install the newest Android build from EAS:
+Download the newest Android build from EAS:
 
-**[Pennywise — latest Android build →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/3f3fb48a-b877-471d-bf79-a5db3467b106)**
+**[⬇ Download the latest Android APK →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6b4a7201-328e-48ca-91ae-2f11902df395)**
 
 Open the link on an Android device, download the APK, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
 

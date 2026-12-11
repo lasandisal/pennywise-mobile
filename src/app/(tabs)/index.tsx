@@ -23,6 +23,7 @@ import { useCurrency } from '@/context/CurrencyContext'
 import { useMonth } from '@/context/MonthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import {
+  BudgetEnvelopeCard,
   EmptyState,
   InkButton,
   MonthStepper,
@@ -31,6 +32,9 @@ import {
   Stamp,
   StickyNote,
 } from '@/components'
+import { useBudgets } from '@/hooks/useBudgets'
+import { budgetProgressList } from '@/utils/budgetMath'
+import { buildMonthlyLetter } from '@/utils/monthlyLetter'
 import { PageHeader, SectionHeader } from '@/components/SectionHeader'
 import { AppText } from '@/components/AppText'
 import { Icon, type IconName } from '@/components/Icons'
@@ -49,8 +53,9 @@ export default function DashboardScreen() {
   const router = useRouter()
   const { user } = useAuth()
   const { isBannerVisible } = useConnectionStatus()
-  const { convert, money, format } = useCurrency()
+  const { convert, money, format, display } = useCurrency()
   const { cursor } = useMonth()
+  const { envelopes: budgetEnvelopes } = useBudgets()
 
   const { from, to } = useMemo(() => {
     const bounds = monthBounds(cursor.year, cursor.month)
@@ -60,7 +65,7 @@ export default function DashboardScreen() {
     }
   }, [cursor.year, cursor.month])
 
-  const { data, isRefetching, error, refetch } = useQuery({
+  const { data, isLoading: isMonthLoading, isRefetching, error, refetch } = useQuery({
     queryKey: ['transactions', 'month', cursor.year, cursor.month],
     queryFn: () => api.transactions({ from, to, limit: 100 }),
     enabled: !!user,
@@ -101,6 +106,40 @@ export default function DashboardScreen() {
   const entries = useMemo(() => data?.items ?? [], [data])
   const holdings = useMemo(() => vaultData?.items ?? [], [vaultData])
   const summary = useMemo(() => summariseConverted(entries, convert), [entries, convert])
+  const budgetProgress = useMemo(
+    () => budgetProgressList(entries, budgetEnvelopes, convert),
+    [budgetEnvelopes, convert, entries],
+  )
+  const topBudgetProgress = useMemo(
+    () =>
+      [...budgetProgress]
+        .sort((a, b) => b.ratio - a.ratio)
+        .slice(0, 3),
+    [budgetProgress],
+  )
+  const letterPreview = useMemo(() => {
+    if (isMonthLoading) {
+      return 'Opening a fresh page…'
+    }
+
+    if (!data) {
+      return 'This month’s page is not saved on this phone yet.'
+    }
+
+    if (entries.length === 0) {
+      return 'This month’s page is still waiting for its first line.'
+    }
+
+    const reading = buildMonthlyLetter(entries, convert)
+
+    if (!reading.topCategory) {
+      return 'No money went out this month — a quiet page worth keeping.'
+    }
+
+    return `${reading.topCategory.category} took the most: ${format(
+      reading.topCategory.amountMinor,
+    )} of ${format(reading.summary.expenseMinor)} spent.`
+  }, [entries, convert, data, format, isMonthLoading])
 
   const allTimeEntries = useMemo(
     () => allTimeData?.pages.flatMap((page) => page.items) ?? [],
@@ -337,6 +376,143 @@ export default function DashboardScreen() {
             <PaperBar value={summary.expenseMinor / monthMax} tone="burgundy" height={7} />
           </PaperCard>
         </View>
+
+        {/* ── Budget envelopes ──────────────────────────────────── */}
+        <View style={{ gap: spacing.md }}>
+          <SectionHeader
+            title="Envelopes"
+            caption={
+              budgetProgress.length === 0
+                ? `${monthTitle} · give every category a monthly limit`
+                : `${budgetProgress.length} ${
+                    budgetProgress.length === 1 ? 'limit' : 'limits'
+                  } · ${monthTitle}`
+            }
+            icon="envelope"
+            iconTone="gold"
+            action={
+              <InkButton
+                variant="ghost"
+                icon="chevron-right"
+                onPress={() => router.push('/budgets')}
+              >
+                {budgetProgress.length === 0 ? 'Set limits' : 'Manage'}
+              </InkButton>
+            }
+          />
+
+          {budgetProgress.length === 0 ? (
+            <Pressable
+              onPress={() => router.push('/budgets')}
+              accessibilityRole="button"
+              accessibilityLabel="Set monthly budget envelopes"
+              style={({ pressed }) => (pressed ? { opacity: 0.72 } : null)}
+            >
+              <PaperCard style={{ padding: spacing.lg, gap: spacing.xs }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <Icon name="envelope" size={15} color={colors.goldInk} />
+                  <AppText
+                    variant="bodySmall"
+                    style={{ fontFamily: fonts.bodySemi, color: colors.ink }}
+                  >
+                    Every category can have its own paper envelope
+                  </AppText>
+                </View>
+                <AppText variant="caption">
+                  Set a monthly limit, watch it fill, and get a gentle nudge at 80%
+                  and 100% — even offline.
+                </AppText>
+              </PaperCard>
+            </Pressable>
+          ) : (
+            <View style={{ gap: spacing.sm }}>
+              {topBudgetProgress.map((item) => (
+                <BudgetEnvelopeCard
+                  key={item.category}
+                  category={item.category}
+                  limitMinor={item.limitMinor}
+                  spentMinor={item.spentMinor}
+                  format={format}
+                  currency={display}
+                  compact
+                  onPress={() => router.push('/budgets')}
+                  accessibilityHint="Opens the envelope drawer"
+                />
+              ))}
+              {budgetProgress.length > topBudgetProgress.length ? (
+                <AppText variant="handSmall" tone="muted" align="center">
+                  and {budgetProgress.length - topBudgetProgress.length} more in the
+                  envelope drawer
+                </AppText>
+              ) : null}
+            </View>
+          )}
+        </View>
+
+        {/* ── Monthly letter ────────────────────────────────────── */}
+        <Pressable
+          onPress={() => router.push('/letter')}
+          accessibilityRole="button"
+          accessibilityLabel={`Read the monthly letter for ${monthTitle}`}
+          style={({ pressed }) => (pressed ? { opacity: 0.72 } : null)}
+        >
+          <PaperCard
+            tape="rose"
+            tapePosition="top-left"
+            tapeLabel="sealed"
+            style={{ padding: spacing.lg, gap: spacing.sm }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                gap: spacing.md,
+              }}
+            >
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  borderWidth: 1,
+                  borderColor: colors.rose,
+                  backgroundColor: colors.roseTint,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name="pen" size={16} color={colors.burgundy} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="label" tone="burgundy">
+                  The monthly letter
+                </AppText>
+                <AppText
+                  variant="hand"
+                  tone="ink"
+                  numberOfLines={2}
+                  style={{ fontSize: 17.5, lineHeight: 22 }}
+                >
+                  {letterPreview}
+                </AppText>
+              </View>
+              <Icon
+                name="chevron-right"
+                size={16}
+                color={colors.burgundy}
+              />
+            </View>
+            <AppText variant="caption">
+              written from your own numbers · no AI, works offline
+            </AppText>
+          </PaperCard>
+        </Pressable>
 
         <Pressable
           onPress={() => router.push('/vault')}
