@@ -173,7 +173,7 @@ The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction u
 6. **Protect pending work.** Sign out is blocked while writes are pending unless the user explicitly chooses to discard them; unresolved sync notices must also be reviewed and dismissed. If a refresh token is no longer valid, queued writes remain persisted and paused; the app asks the user to sign in again and prevents a different account from replaying those writes. Users can explicitly discard the old queue before switching accounts.
 7. **Clear on completed sign out.** After there are no pending writes (or the user explicitly discards them), logout removes the persisted query cache and queue from the device. Tokens remain in SecureStore, not in the query cache.
 
-Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. Investment mutations are not part of the offline transaction queue.
+Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. The Vault can show previously cached holdings offline, but it is read-only; investment changes and withdrawals require internet and are not queued.
 
 ---
 
@@ -458,7 +458,7 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 
 The app persists successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage without a time-based expiry. The persisted cache is versioned and cleared on completed sign out; access and refresh tokens, the saved account profile, and display currency remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index and uses revision checks to reject stale transaction edits.
 
-Login, registration, email verification, password recovery, receipt parsing, and voice parsing require an internet connection. Investment writes are online-only.
+Login, registration, email verification, password recovery, receipt parsing, and voice parsing require an internet connection. The Vault is read-only offline when cached holdings are available; investment writes and withdrawals require an internet connection and are never queued.
 
 After adding a native module or changing native app configuration (such as icons, splash screen, or permissions), create a new native build. The EAS `preview` profile builds an installable Android APK with the native modules configured for this app.
 

@@ -43,6 +43,8 @@ interface VaultPageProps {
   archived: boolean
   loading: boolean
   loadFailed: boolean
+  offline: boolean
+  hasCachedData: boolean
   saving: boolean
   editingId: string | null
   onEdit: (holding: Investment) => void
@@ -65,6 +67,8 @@ export function VaultPage({
   archived,
   loading,
   loadFailed,
+  offline,
+  hasCachedData,
   saving,
   editingId,
   onEdit,
@@ -212,7 +216,14 @@ export function VaultPage({
         ListEmptyComponent={
           loadFailed ? undefined : (
             <View style={{ marginTop: spacing.lg }}>
-              {loading ? (
+              {offline && !hasCachedData ? (
+                <PaperCard style={{ padding: spacing.xxl }}>
+                  <EmptyState
+                    message="The Vault is not available offline."
+                    caption="Connect to the internet to load your holdings."
+                  />
+                </PaperCard>
+              ) : loading ? (
                 <PaperCard style={{ padding: spacing.xxl }}>
                   <AppText variant="hand" tone="muted" align="center">
                     Opening the vault…
@@ -295,7 +306,7 @@ export function VaultPage({
                     variant="primary"
                     icon="restore"
                     onPress={() => onRestore(item)}
-                    disabled={saving}
+                    disabled={saving || offline}
                   >
                     Restore holding
                   </InkButton>
@@ -323,7 +334,7 @@ export function VaultPage({
                       variant="quiet"
                       icon="pen"
                       onPress={() => onEdit(item)}
-                      disabled={saving}
+                      disabled={saving || offline}
                       textStyle={COMPACT_BUTTON}
                       style={{ flex: 1, paddingHorizontal: 6 }}
                     >
@@ -334,7 +345,7 @@ export function VaultPage({
                     variant="quiet"
                     icon="archive"
                     onPress={() => setPendingDelete(item)}
-                    disabled={saving}
+                    disabled={saving || offline}
                     textStyle={COMPACT_BUTTON}
                     style={{ flex: 1, paddingHorizontal: 6 }}
                   >
@@ -352,7 +363,7 @@ export function VaultPage({
                       setTime(toTimeInputValue(new Date()))
                       setDatePickerMode(null)
                     }}
-                    disabled={saving}
+                    disabled={saving || offline}
                     textStyle={COMPACT_BUTTON}
                     style={{ flex: 1, paddingHorizontal: 6 }}
                   >
@@ -429,6 +440,7 @@ export function VaultPage({
                     <InkButton
                       variant="primary"
                       onPress={async () => {
+                        if (offline) return
                         if (!isValidAmount(amount) || withdrawalExceedsAvailable) return
                         const ok = await onWithdraw(item, {
                           amountMinor: withdrawalAmountMinor,
@@ -440,6 +452,7 @@ export function VaultPage({
                       }}
                       disabled={
                         saving ||
+                        offline ||
                         !isValidAmount(amount) ||
                         withdrawalExceedsAvailable
                       }
@@ -482,7 +495,7 @@ export function VaultPage({
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                     <InkButton
                       variant="primary"
-                      disabled={saving}
+                      disabled={saving || offline}
                       onPress={() => {
                         onDelete(item)
                         setPendingDelete(null)

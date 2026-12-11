@@ -25,7 +25,7 @@ export function OfflineBanner({ mode }: { mode: 'offline' | 'online' }) {
       <Text style={[styles.text, { color: accent }]}>
         {isOnline
           ? 'Back online — syncing your pages.'
-          : 'Offline — saved pages stay open; changes sync when you reconnect.'}
+          : 'Offline — saved pages stay open; queued ledger entries sync when you reconnect.'}
       </Text>
     </View>
   )

@@ -37,11 +37,13 @@ export default function VaultScreen() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { isBannerVisible } = useConnectionStatus()
+  const { isOnline, isBannerVisible } = useConnectionStatus()
   const [showArchived, setShowArchived] = useState(false)
   const [formMode, setFormMode] = useState<FormMode | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const offlineWriteMessage =
+    'You’re offline. Vault changes are not saved or queued. Reconnect and try again.'
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: showArchived ? ['investments', 'archived'] : ['investments'],
@@ -67,6 +69,7 @@ export default function VaultScreen() {
     Error,
     CreateInvestmentInput
   >({
+    networkMode: 'always',
     mutationFn: (input: CreateInvestmentInput) => api.createInvestment(input),
     onSuccess: () => invalidateVaultViews(),
   })
@@ -75,11 +78,13 @@ export default function VaultScreen() {
     Error,
     { id: string; input: UpdateInvestmentInput }
   >({
+    networkMode: 'always',
     mutationFn: ({ id, input }: { id: string; input: UpdateInvestmentInput }) =>
       api.updateInvestment(id, input),
     onSuccess: () => invalidateVaultViews(),
   })
   const deleteMutation = useMutation({
+    networkMode: 'always',
     mutationFn: (id: string) => api.deleteInvestment(id),
     onSuccess: async () => {
       await invalidateVaultViews()
@@ -91,6 +96,7 @@ export default function VaultScreen() {
     },
   })
   const restoreMutation = useMutation({
+    networkMode: 'always',
     mutationFn: (id: string) => api.restoreInvestment(id),
     onSuccess: async () => {
       await invalidateVaultViews()
@@ -102,6 +108,7 @@ export default function VaultScreen() {
     },
   })
   const withdrawMutation = useMutation({
+    networkMode: 'always',
     mutationFn: ({
       id,
       input,
@@ -130,6 +137,11 @@ export default function VaultScreen() {
     withdrawMutation.isPending
 
   async function saveHolding(input: CreateInvestmentInput): Promise<boolean> {
+    if (!isOnline) {
+      setActionError(offlineWriteMessage)
+      return false
+    }
+
     setActionError(null)
     setFeedback(null)
     try {
@@ -157,6 +169,11 @@ export default function VaultScreen() {
       date: string
     },
   ): Promise<boolean> {
+    if (!isOnline) {
+      setActionError(offlineWriteMessage)
+      return false
+    }
+
     setActionError(null)
     setFeedback(null)
     try {
@@ -228,11 +245,15 @@ export default function VaultScreen() {
                   variant="primary"
                   icon="plus"
                   onPress={() => {
+                    if (!isOnline) {
+                      setActionError(offlineWriteMessage)
+                      return
+                    }
                     setActionError(null)
                     setFeedback(null)
                     setFormMode({ kind: 'create' })
                   }}
-                  disabled={saving}
+                  disabled={saving || !isOnline}
                   style={{ paddingHorizontal: spacing.sm }}
                 >
                   Add
@@ -258,14 +279,29 @@ export default function VaultScreen() {
         </View>
       </View>
 
-      {error ? (
+      {!isOnline ? (
+        <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+          <StickyNote
+            label={data ? 'vault view only' : 'vault unavailable offline'}
+            tone="info"
+          >
+            {data
+              ? 'Saved holdings on this phone are view-only. Adding, editing, archiving, restoring, and withdrawals need an internet connection.'
+              : 'This Vault has not been loaded on this phone yet. Connect to the internet to load it; Vault changes are not queued offline.'}
+          </StickyNote>
+        </View>
+      ) : null}
+
+      {error && (isOnline || !data) ? (
         <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
           <StickyNote label="could not open the vault" tone="warn">
             {messageFromError(error, 'Unable to load holdings right now.')}
           </StickyNote>
-          <InkButton onPress={() => void refetch()} style={{ marginTop: spacing.sm }}>
-            Try again
-          </InkButton>
+          {isOnline ? (
+            <InkButton onPress={() => void refetch()} style={{ marginTop: spacing.sm }}>
+              Try again
+            </InkButton>
+          ) : null}
         </View>
       ) : null}
       {actionError && !formMode ? (
@@ -288,6 +324,7 @@ export default function VaultScreen() {
           key={formMode.kind === 'edit' ? formMode.holding._id : 'new-holding'}
           editing={formMode.kind === 'edit' ? formMode.holding : null}
           saving={saving}
+          offline={!isOnline}
           error={actionError}
           onSubmit={saveHolding}
           onCancelEdit={() => {
@@ -302,6 +339,8 @@ export default function VaultScreen() {
           archived={showArchived}
           loading={isLoading}
           loadFailed={!!error}
+          offline={!isOnline}
+          hasCachedData={data !== undefined}
           saving={saving}
           editingId={null}
           onEdit={(holding) => {
@@ -311,11 +350,19 @@ export default function VaultScreen() {
           }}
           onCancelEdit={() => setFormMode(null)}
           onDelete={(holding) => {
+            if (!isOnline) {
+              setActionError(offlineWriteMessage)
+              return
+            }
             setActionError(null)
             setFeedback(null)
             deleteMutation.mutate(holding._id)
           }}
           onRestore={(holding) => {
+            if (!isOnline) {
+              setActionError(offlineWriteMessage)
+              return
+            }
             setActionError(null)
             setFeedback(null)
             restoreMutation.mutate(holding._id)

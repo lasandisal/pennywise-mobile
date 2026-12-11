@@ -65,7 +65,10 @@ function isPersistableQuery(query: Query) {
 }
 
 function isPausedMutation(mutation: Mutation) {
-  return mutation.state.isPaused
+  return (
+    mutation.state.isPaused &&
+    mutation.options.mutationKey?.[0] === 'transactions'
+  )
 }
 
 export const persistOptions = {

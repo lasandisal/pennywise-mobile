@@ -47,6 +47,7 @@ const KIND_LABEL: Record<InvestmentKind, string> = {
 interface InvestmentFormProps {
   editing?: Investment | null
   saving: boolean
+  offline: boolean
   error?: string | null
   onSubmit: (input: CreateInvestmentInput) => Promise<boolean>
   onCancelEdit?: () => void
@@ -97,6 +98,7 @@ function isValidCurrent(value: string): boolean {
 export function InvestmentForm({
   editing,
   saving,
+  offline,
   error,
   onSubmit,
   onCancelEdit,
@@ -169,6 +171,12 @@ export function InvestmentForm({
             {editing ? 'change what needs changing' : 'keep a little money set aside'}
           </AppText>
         </View>
+
+        {offline ? (
+          <StickyNote label="not saved offline" tone="info">
+            This form stays on this screen and is not queued. Reconnect before saving.
+          </StickyNote>
+        ) : null}
 
         {/* Name */}
         <TextField
@@ -282,7 +290,7 @@ export function InvestmentForm({
             variant="primary"
             icon={editing ? 'check' : 'vault'}
             onPress={submit}
-            disabled={saving}
+            disabled={saving || offline}
             style={{ flex: 1 }}
           >
             {editing ? 'Save correction' : 'Add to the vault'}
