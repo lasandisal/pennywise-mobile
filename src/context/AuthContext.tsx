@@ -29,7 +29,9 @@ import {
 } from '../api/client'
 import {
   clearOfflineData,
+  getPendingTransactionWriteState,
   prefetchRecentOfflineData,
+  setOfflineQueueSessionActive,
 } from '../offline/queryClient'
 import { SecureStore } from '../utils/secureStore'
 import type { AuthUser } from '../types'
@@ -46,7 +48,8 @@ interface AuthContextValue {
   error: string | null
   login: (email: string, password: string) => Promise<LoginResult>
   register: (name: string, email: string, password: string) => Promise<boolean>
-  logout: () => void
+  logout: (discardPending?: boolean) => Promise<void>
+  discardQueuedChanges: () => Promise<boolean>
   clearError: () => void
 }
 
@@ -78,6 +81,26 @@ function toAuthUser(user: {
   }
 }
 
+async function ensureQueuedWritesBelongTo(userId: string) {
+  if (getPendingTransactionWriteState().count === 0) return
+
+  const savedUser = await SecureStore.getAuthUser()
+  let savedUserId: string | undefined
+  try {
+    savedUserId = savedUser
+      ? (JSON.parse(savedUser) as AuthUser).id
+      : undefined
+  } catch {
+    savedUserId = undefined
+  }
+
+  if (!savedUserId || savedUserId !== userId) {
+    throw new Error(
+      'There are unsynced changes for another account on this device. Sign in to that account to sync them, or discard them before switching accounts.',
+    )
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -87,14 +110,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
 
   const expireSession = useCallback(() => {
+    setOfflineQueueSessionActive(false)
     setUser(null)
     setError('Your session expired. Please sign in again.')
-    void clearOfflineData().catch((caught: unknown) =>
-      console.error('Could not clear offline data for the expired session.', caught),
-    )
-    void SecureStore.deleteAuthUser().catch((caught: unknown) =>
-      console.error('Could not clear the saved account profile.', caught),
-    )
   }, [])
 
   useEffect(
@@ -111,7 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!token) {
           if (!cancelled) {
-            await SecureStore.deleteAuthUser()
+            if (getPendingTransactionWriteState().count === 0) {
+              await SecureStore.deleteAuthUser()
+            }
+            setOfflineQueueSessionActive(false)
             setUser(null)
           }
           return
@@ -120,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const savedUser = await SecureStore.getAuthUser()
         if (!savedUser) {
           await clearTokens()
+          setOfflineQueueSessionActive(false)
           return
         }
 
@@ -136,7 +158,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
 
-        if (!cancelled) setUser(profile)
+        if (!cancelled) {
+          setOfflineQueueSessionActive(true)
+          setUser(profile)
+        }
       } catch (caught) {
         console.error('Could not restore the saved sign-in.', caught)
       } finally {
@@ -166,10 +191,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (Platform.OS !== 'web' && !payload.refreshToken) {
           throw new Error('The server did not provide a mobile refresh token. Update the backend deployment and try again.')
         }
+        const signedInUser = toAuthUser(payload.user)
+        await ensureQueuedWritesBelongTo(signedInUser.id)
         await setToken(payload.token)
         if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
-        const signedInUser = toAuthUser(payload.user)
         await SecureStore.setAuthUser(JSON.stringify(signedInUser))
+        setOfflineQueueSessionActive(true)
         setUser(signedInUser)
         void prefetchRecentOfflineData()
       }
@@ -195,6 +222,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(null)
 
       try {
+        if (getPendingTransactionWriteState().count > 0) {
+          throw new Error(
+            'There are unsynced changes for another account on this device. Sign in to that account to sync them, or discard them before registering a new account.',
+          )
+        }
+
         const payload = unwrapData<{ token?: string; refreshToken?: string; user: { id?: string; _id?: string; name: string; email: string; role: string } }>(
           await api.register(name, email, password),
         )
@@ -203,10 +236,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (Platform.OS !== 'web' && !payload.refreshToken) {
             throw new Error('The server did not provide a mobile refresh token. Update the backend deployment and try again.')
           }
+          const signedInUser = toAuthUser(payload.user)
+          await ensureQueuedWritesBelongTo(signedInUser.id)
           await setToken(payload.token)
           if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
-          const signedInUser = toAuthUser(payload.user)
           await SecureStore.setAuthUser(JSON.stringify(signedInUser))
+          setOfflineQueueSessionActive(true)
           setUser(signedInUser)
           void prefetchRecentOfflineData()
         }
@@ -224,21 +259,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  const logout = useCallback(() => {
-    void (async () => {
+  const logout = useCallback(
+    async (discardPending = false) => {
+      const pendingWrites = getPendingTransactionWriteState()
+      if (pendingWrites.unresolvedFailures > 0 && pendingWrites.count === 0) {
+        setError('Review and dismiss the sync notice before signing out.')
+        return
+      }
+      if (
+        pendingWrites.count > 0 &&
+        (!discardPending || pendingWrites.isSending)
+      ) {
+        setError(
+          pendingWrites.isSending
+            ? 'A change is currently syncing; wait for it to finish before signing out.'
+            : 'Sync or explicitly discard your pending changes before signing out.',
+        )
+        return
+      }
+
+      setOfflineQueueSessionActive(false)
       try {
         const refreshToken = await getRefreshToken()
+        await clearOfflineData()
         await Promise.all([clearTokens(), SecureStore.deleteAuthUser()])
+        setUser(null)
+        setError(null)
         await api.logout(refreshToken).catch(() => undefined)
       } catch (caught) {
-        console.error('Could not clear the saved sign-in.', caught)
+        console.error('Could not safely sign out.', caught)
+        setOfflineQueueSessionActive(!!user)
+        setError('Could not safely finish signing out. Please try again.')
       }
-    })()
-    setUser(null)
-    setError(null)
-    void clearOfflineData().catch((caught: unknown) =>
-      console.error('Could not clear offline data on sign out.', caught),
-    )
+    },
+    [user],
+  )
+
+  const discardQueuedChanges = useCallback(async () => {
+    if (getPendingTransactionWriteState().isSending) {
+      setError('A change is currently syncing; wait for it to finish first.')
+      return false
+    }
+
+    try {
+      await clearOfflineData()
+      setError(null)
+      return true
+    } catch (caught) {
+      console.error('Could not discard the saved offline changes.', caught)
+      setError('Could not discard the saved offline changes. Please try again.')
+      return false
+    }
   }, [])
 
   const value = useMemo<AuthContextValue>(
@@ -250,9 +321,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      discardQueuedChanges,
       clearError: () => setError(null),
     }),
-    [user, initialising, signingIn, error, login, register, logout],
+    [
+      user,
+      initialising,
+      signingIn,
+      error,
+      login,
+      register,
+      logout,
+      discardQueuedChanges,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

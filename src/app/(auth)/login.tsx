@@ -10,7 +10,14 @@ import { useRouter } from 'expo-router'
 
 import { useAuth } from '@/context/AuthContext'
 import { useOnline } from '@/hooks/useOnline'
-import { AppText, AuthShell, InkButton, StickyNote, TextField } from '@/components'
+import {
+  AppText,
+  AuthShell,
+  InkButton,
+  QueuedChangesRecovery,
+  StickyNote,
+  TextField,
+} from '@/components'
 import { DashedRule } from '@/components/SectionHeader'
 import { colors, fonts, spacing } from '@/theme/native'
 
@@ -61,6 +68,7 @@ export default function LoginScreen() {
           {error}
         </StickyNote>
       ) : null}
+      <QueuedChangesRecovery visible={error?.includes('unsynced changes') ?? false} />
 
       <Controller
         control={control}

@@ -1,13 +1,5 @@
-import { useEffect, useState } from 'react'
-import { onlineManager } from '@tanstack/react-query'
+import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 
 export function useOnline() {
-  const [isOnline, setIsOnline] = useState(onlineManager.isOnline())
-
-  useEffect(
-    () => onlineManager.subscribe((online) => setIsOnline(online)),
-    [],
-  )
-
-  return isOnline
+  return useConnectionStatus().isOnline
 }

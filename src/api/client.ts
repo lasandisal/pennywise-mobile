@@ -28,6 +28,8 @@ export class ApiError extends Error {
     public status?: number,
     public requestId?: string,
     public isNetworkError = false,
+    public code?: string,
+    public details?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -181,6 +183,7 @@ async function request<T = unknown>(
 
   const payload = (await response.json().catch(() => ({}))) as {
     message?: string
+    code?: string
     data?: T
   }
 
@@ -191,6 +194,9 @@ async function request<T = unknown>(
       response.headers.get('x-vercel-id') ??
         response.headers.get('x-request-id') ??
         undefined,
+      false,
+      payload.code,
+      payload.data,
     )
   }
 
@@ -260,8 +266,18 @@ export const api = {
       method: 'POST',
       body: { ...input, duplicateCheck },
     }),
-  updateTransaction: (id: string, input: UpdateTransactionInput) =>
-    request<{ data: Transaction }>(`/transactions/${id}`, { method: 'PATCH', body: input }),
+  updateTransaction: (
+    id: string,
+    input: UpdateTransactionInput,
+    expectedRevision?: number,
+  ) =>
+    request<{ data: Transaction }>(`/transactions/${id}`, {
+      method: 'PATCH',
+      body: {
+        ...input,
+        ...(expectedRevision !== undefined ? { expectedRevision } : {}),
+      },
+    }),
   deleteTransaction: (id: string) =>
     request<void>(`/transactions/${id}`, { method: 'DELETE' }),
   restoreTransaction: (id: string) =>

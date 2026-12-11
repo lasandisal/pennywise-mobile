@@ -6,6 +6,7 @@ export interface Transaction {
   _id: string
   clientId?: string
   userId?: string
+  revision?: number
   type: TransactionType
   /** Integer minor units (cents). Never a decimal. */
   amountMinor: number

@@ -28,6 +28,7 @@ import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
 import { colors, fonts, spacing } from '@/theme/native'
 import { OfflineBanner } from '@/components/OfflineBanner'
+import { OfflineSyncNotice } from '@/components/OfflineSyncNotice'
 import { ConnectionStatusProvider, useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { CoffeeRing } from '@/components/PaperTexture'
 import {
@@ -68,6 +69,7 @@ function RootNavigator() {
       {isBannerVisible ? (
         <OfflineBanner mode={isOnline ? 'online' : 'offline'} />
       ) : null}
+      <OfflineSyncNotice />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.parchment } }}>
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" />

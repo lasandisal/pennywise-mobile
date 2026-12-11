@@ -14,15 +14,17 @@ import { registerTransactionMutationDefaults } from '@/offline/transactions'
 
 const CACHE_VERSION = 'pennywise-offline-v1'
 export const CACHE_STORAGE_KEY = 'pennywise-react-query-cache'
-const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000
+const CACHE_MAX_AGE = Infinity
+let networkAvailable = true
+let sessionAvailable = false
+
+onlineManager.setOnline(false)
 
 onlineManager.setEventListener((setOnline) =>
   NetInfo.addEventListener((state) => {
-    if (state.isConnected === false || state.isInternetReachable === false) {
-      setOnline(false)
-    } else if (state.isConnected === true && state.isInternetReachable === true) {
-      setOnline(true)
-    }
+    networkAvailable =
+      state.isConnected !== false && state.isInternetReachable !== false
+    setOnline(networkAvailable && sessionAvailable)
   }),
 )
 
@@ -56,7 +58,8 @@ function isPersistableQuery(query: Query) {
   return (
     (rootKey === 'transactions' ||
       rootKey === 'investments' ||
-      rootKey === 'activity') &&
+      rootKey === 'activity' ||
+      rootKey === 'offlineSyncNotices') &&
     query.state.status === 'success'
   )
 }
@@ -76,12 +79,37 @@ export const persistOptions = {
 }
 
 export async function clearOfflineData() {
-  queryClient.clear()
+  setOfflineQueueSessionActive(false)
   await queryPersister.removeClient()
+  queryClient.clear()
+}
+
+export function setOfflineQueueSessionActive(active: boolean) {
+  sessionAvailable = active
+  onlineManager.setOnline(networkAvailable && sessionAvailable)
+}
+
+export function getPendingTransactionWriteState() {
+  const pendingWrites = queryClient
+    .getMutationCache()
+    .getAll()
+    .filter(
+      (mutation) =>
+        mutation.options.mutationKey?.[0] === 'transactions' &&
+        mutation.state.status === 'pending',
+    )
+  return {
+    count: pendingWrites.length,
+    isSending: pendingWrites.some((mutation) => !mutation.state.isPaused),
+    unresolvedFailures:
+      queryClient.getQueryData<unknown[]>(['offlineSyncNotices'])?.length ?? 0,
+  }
 }
 
 export async function resumeOfflineMutations() {
-  await queryClient.resumePausedMutations()
+  if (sessionAvailable && networkAvailable) {
+    await queryClient.resumePausedMutations()
+  }
 }
 
 export async function prefetchRecentOfflineData() {

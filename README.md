@@ -42,9 +42,9 @@ App opens → SafeAreaProvider → PersistQueryClientProvider
     → ConnectionStatusProvider → RootNavigator
 ```
 
-- The persisted query cache is restored from AsyncStorage. The navigator waits for cache restoration and local session initialization before showing its screens.
+- Previously saved pages and any pending changes are restored from this phone's storage. The navigator waits for restoration and local session initialization before showing its screens.
 - `AuthProvider` restores the saved account profile and tokens from `expo-secure-store` without requiring a network request.
-- Authenticated requests refresh expired access tokens when possible. A rejected/invalid session clears the account and offline cache and returns to Login; network errors do not sign the user out.
+- Authenticated requests refresh expired access tokens when possible. If the refresh session is invalid, queued writes stay on the device and pause until the same account signs in again; network errors do not sign the user out.
 - If no saved session exists, the user is shown the **Auth screens** (Login / Register).
 - While the session is being restored, a loading spinner is shown.
 
@@ -139,7 +139,7 @@ The Charts screen (`src/app/(tabs)/charts.tsx`) shows visual summaries:
 The Settings screen (`src/app/(tabs)/settings.tsx`) has two cards:
 
 - **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved in SecureStore and stays selected until changed. Changing display currency does **not** rewrite stored amounts; entries are converted for display using the app's local reference rates.
-- **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out, clears tokens and the persisted cache/queue from the device, but leaves server-side entries in the account.
+- **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
 
 ### 9. Receipt Scanning — "Read a receipt for me"
 
@@ -164,12 +164,13 @@ The Voice Clip (`src/components/VoiceClip.tsx`) lets you dictate a transaction u
 
 ## 📴 Offline & Sync Workflow
 
-1. **Cache data while online.** TanStack Query fetches transactions, investments, and activity from the backend. Successful results are persisted in AsyncStorage for up to seven days. After login, the app prefetches three recent months of transactions, the first archived page, investments, and recent activity.
-2. **Detect connectivity.** NetInfo updates TanStack Query's `onlineManager`; the app displays an offline banner when disconnected and a brief green banner when connectivity returns.
+1. **Cache data while online.** TanStack Query fetches transactions, investments, and activity from the backend. Successful results and paused transaction writes are persisted in AsyncStorage without a seven-day expiry, so time offline alone does not discard unsent work. Cached reads can be stale until the server is reachable again. After login, the app prefetches three recent months of transactions, the first archived page, investments, and recent activity.
+2. **Detect connectivity.** NetInfo reports device internet availability independently of the signed-in session. The app displays an offline banner only when connectivity is unavailable and a brief green banner when it returns. TanStack Query separately pauses queued writes until both connectivity and an authenticated session are available.
 3. **Keep working with cached data.** The Ledger and dashboard continue to use cached transactions. Create, edit, archive, restore, and undo transaction actions update the cache optimistically and queue their server mutations while offline.
-4. **Replay safely.** Transaction writes share a mutation scope so they replay in order. New entries receive a UUID `clientId`; the backend uses it to make retried creates idempotent and avoid duplicates.
-5. **Refresh after reconnect.** Paused mutations resume when connectivity returns. Once writes sync, transaction and activity queries refresh from the backend. Activity events are server-generated and appear after sync rather than being added optimistically.
-6. **Clear on sign out.** Logout and invalid-session handling remove the persisted query cache and paused mutation queue from the device. Tokens remain in SecureStore, not in the query cache.
+4. **Replay safely.** Transaction writes share a mutation scope so they replay in order. New entries receive a UUID `clientId`; the backend uses it to make retried creates idempotent and avoid duplicates. Edits include the transaction revision they were based on. The backend applies an edit only if that revision is still current; otherwise it returns a conflict, the optimistic edit is rolled back, the latest data is refetched, and the user is told to review and reapply the change. Changes are never silently merged or overwritten.
+5. **Refresh after reconnect.** Paused mutations resume only when both connectivity and an authenticated session are available. Once writes sync, transaction and activity queries refresh from the backend. A rejected queued write is rolled back and shown in a persistent in-app notice with a dismiss action; activity events are server-generated and appear after sync rather than being added optimistically.
+6. **Protect pending work.** Sign out is blocked while writes are pending unless the user explicitly chooses to discard them; unresolved sync notices must also be reviewed and dismissed. If a refresh token is no longer valid, queued writes remain persisted and paused; the app asks the user to sign in again and prevents a different account from replaying those writes. Users can explicitly discard the old queue before switching accounts.
+7. **Clear on completed sign out.** After there are no pending writes (or the user explicitly discards them), logout removes the persisted query cache and queue from the device. Tokens remain in SecureStore, not in the query cache.
 
 Login, registration, email verification, password recovery, receipt parsing, and voice parsing require a backend connection. Investment mutations are not part of the offline transaction queue.
 
@@ -257,7 +258,7 @@ User taps "Sign in"
 
 - **Access token:** Kept in memory for requests and persisted in `expo-secure-store`.
 - **Refresh token and saved account profile:** Stored in `expo-secure-store`; refresh tokens rotate through the backend.
-- **On logout or invalid session:** Tokens and profile are cleared, and the persisted query cache and paused queue are removed. A network error alone does not log the user out.
+- **On logout:** The sign-out action removes this phone's saved pages and session only after pending changes are synced or explicitly discarded. If the session expires, pending changes stay on the phone and pause until the same account signs in again. A network error alone does not log the user out.
 
 ---
 
@@ -450,11 +451,11 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 |----------|---------|-----|
 | Android / iOS | `expo-secure-store` | Encrypted native keystore/keychain |
 | Web (development) | `localStorage` | Convenience only — not for production |
-| Persisted query cache | AsyncStorage | Selected query results and paused transaction mutations, up to seven days |
+| Persisted query cache | AsyncStorage | Selected query results and paused transaction mutations; no time-based expiry |
 
 **Auth strategy:** JWT access token (short-lived) + rotating refresh token. If a refresh token is reused (stolen), the backend revokes **all** sessions for that user — a stolen token cannot be used to hijack the account indefinitely.
 
-The app persists only successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage for up to seven days. The persisted cache is versioned and cleared on sign out; access and refresh tokens, the saved account profile, and display currency remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index.
+The app persists successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage without a time-based expiry. The persisted cache is versioned and cleared on completed sign out; access and refresh tokens, the saved account profile, and display currency remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index and uses revision checks to reject stale transaction edits.
 
 Login, registration, email verification, password recovery, receipt parsing, and voice parsing require an internet connection. Investment writes are online-only.
 

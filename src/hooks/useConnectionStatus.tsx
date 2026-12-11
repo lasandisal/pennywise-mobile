@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { onlineManager } from '@tanstack/react-query'
+import NetInfo from '@react-native-community/netinfo'
 
 interface ConnectionStatus {
   isOnline: boolean
@@ -17,13 +17,15 @@ interface ConnectionStatus {
 const ConnectionStatusContext = createContext<ConnectionStatus | null>(null)
 
 export function ConnectionStatusProvider({ children }: { children: ReactNode }) {
-  const [isOnline, setIsOnline] = useState(onlineManager.isOnline())
+  const [isOnline, setIsOnline] = useState(true)
   const [justReconnected, setJustReconnected] = useState(false)
-  const wasOnline = useRef(onlineManager.isOnline())
+  const wasOnline = useRef(true)
 
   useEffect(() => {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = onlineManager.subscribe((online) => {
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      const online =
+        state.isConnected !== false && state.isInternetReachable !== false
       setIsOnline(online)
 
       if (!online) {

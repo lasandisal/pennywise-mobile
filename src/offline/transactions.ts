@@ -14,6 +14,7 @@ import type {
 export interface QueuedCreateVariables {
   input: CreateTransactionInput
   clientId: string
+  queued?: boolean
   duplicateCheck: {
     dayStart: string
     dayEnd: string
@@ -25,12 +26,14 @@ export interface QueuedUpdateVariables {
   id: string
   clientId?: string
   input: UpdateTransactionInput
+  queued?: boolean
 }
 
 export interface QueuedDeleteVariables {
   id: string
   clientId?: string
   previous: Transaction
+  queued?: boolean
 }
 
 export interface QueuedRestoreVariables {
@@ -38,11 +41,18 @@ export interface QueuedRestoreVariables {
   clientId?: string
   previous: Transaction
   fromUndo: boolean
+  queued?: boolean
 }
 
 interface TransactionPage {
   items: Transaction[]
   pagination?: Pagination
+}
+
+export interface OfflineSyncNotice {
+  id: string
+  kind: 'conflict' | 'rejected'
+  message: string
 }
 
 type TransactionData = TransactionPage | InfiniteData<TransactionPage>
@@ -297,6 +307,33 @@ function getServerId(
   return result?.data?._id ?? id
 }
 
+function notifyQueuedFailure(
+  queryClient: QueryClient,
+  error: unknown,
+  queued: boolean | undefined,
+  summary: string,
+) {
+  if (queued === false) return
+
+  const conflict =
+    error instanceof ApiError && error.code === 'TRANSACTION_CONFLICT'
+  const detail =
+    error instanceof Error
+      ? error.message
+      : 'The server rejected this change.'
+  const notice: OfflineSyncNotice = {
+    id: `${Date.now()}-${Math.random()}`,
+    kind: conflict ? 'conflict' : 'rejected',
+    message: conflict
+      ? `${summary} changed elsewhere. Your edit was not applied; review the latest entry and reapply your changes.`
+      : `${summary} was not synced (${detail}). Your local change was rolled back; review the entry and try again.`,
+  }
+  queryClient.setQueryData<OfflineSyncNotice[]>(
+    ['offlineSyncNotices'],
+    (notices = []) => [...notices, notice].slice(-5),
+  )
+}
+
 export function registerTransactionMutationDefaults(queryClient: QueryClient) {
   const invalidateViews = async () => {
     await Promise.all([
@@ -309,7 +346,12 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
     scope: { id: 'transaction-writes' },
     retry: (failureCount: number, error: unknown) => {
       if (!(error instanceof ApiError)) return false
-      return error.isNetworkError || (error.status !== undefined && error.status >= 500 && failureCount < 2)
+      return (
+        error.status === 401 ||
+        error.status === 403 ||
+        error.isNetworkError ||
+        (error.status !== undefined && error.status >= 500 && failureCount < 2)
+      )
     },
   }
 
@@ -381,8 +423,14 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
         )
         void invalidateViews()
       },
-      onError: (_error, variables) => {
+      onError: (error, variables) => {
         removeTransaction(queryClient, `local:${variables.clientId}`, variables.clientId)
+        notifyQueuedFailure(
+          queryClient,
+          error,
+          variables.queued,
+          `The ${variables.input.category} entry`,
+        )
       },
     },
   )
@@ -396,11 +444,19 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
     ['transactions', 'update'],
     {
       ...mutationOptions,
-      mutationFn: ({ id, clientId, input }) =>
-        api.updateTransaction(
+      mutationFn: ({ id, clientId, input }) => {
+        const current = findCachedTransaction(queryClient, id, clientId)
+        if (!current) {
+          throw new ApiError(
+            'The saved entry is unavailable, so this edit cannot be safely synced.',
+          )
+        }
+        return api.updateTransaction(
           getServerId(queryClient, id, clientId),
           input,
-        ),
+          current.revision ?? 0,
+        )
+      },
       onMutate: async ({ id, clientId, input }) => {
         await queryClient.cancelQueries({ queryKey: ['transactions'] })
         const previous = findCachedTransaction(queryClient, id, clientId)
@@ -418,7 +474,7 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
         )
         void invalidateViews()
       },
-      onError: (_error, variables, context) => {
+      onError: (error, variables, context) => {
         if (context?.previous) {
           replaceTransaction(
             queryClient,
@@ -427,6 +483,15 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
             variables.clientId,
           )
         }
+        if (error instanceof ApiError && error.code === 'TRANSACTION_CONFLICT') {
+          void invalidateViews()
+        }
+        notifyQueuedFailure(
+          queryClient,
+          error,
+          variables.queued,
+          'Your edit',
+        )
       },
     },
   )
@@ -448,9 +513,15 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
       onSuccess: () => {
         void invalidateViews()
       },
-      onError: (_error, variables) => {
+      onError: (error, variables) => {
         removeArchivedTransaction(queryClient, variables.id, variables.clientId)
         addTransaction(queryClient, variables.previous)
+        notifyQueuedFailure(
+          queryClient,
+          error,
+          variables.queued,
+          `Archiving the ${variables.previous.category} entry`,
+        )
       },
     },
   )
@@ -481,10 +552,16 @@ export function registerTransactionMutationDefaults(queryClient: QueryClient) {
         )
         void invalidateViews()
       },
-      onError: (_error, variables) => {
+      onError: (error, variables) => {
         removeTransaction(queryClient, variables.id, variables.clientId)
         addArchivedTransaction(queryClient, variables.previous)
         void invalidateViews()
+        notifyQueuedFailure(
+          queryClient,
+          error,
+          variables.queued,
+          `Restoring the ${variables.previous.category} entry`,
+        )
       },
     },
   )

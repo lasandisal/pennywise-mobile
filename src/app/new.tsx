@@ -216,7 +216,7 @@ export default function NewEntryScreen() {
     if (
       !editId &&
       variables &&
-      'queued' in variables &&
+      'duplicateCheck' in variables &&
       !variables.queued &&
       !variables.duplicateCheck.allowDuplicate &&
       caught instanceof ApiError &&
@@ -276,6 +276,7 @@ export default function NewEntryScreen() {
         id: editId,
         clientId: entryClientId,
         input,
+        queued: !isOnline,
       })
       if (!isOnline) router.back()
       return

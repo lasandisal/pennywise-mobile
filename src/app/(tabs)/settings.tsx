@@ -3,12 +3,13 @@
  */
 
 import { useCallback, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { useCurrency } from '@/context/CurrencyContext'
 import { useAuth } from '@/context/AuthContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
+import { getPendingTransactionWriteState } from '@/offline/queryClient'
 import {
   AppText,
   Colophon,
@@ -25,7 +26,7 @@ import type { CurrencyCode } from '@/utils/money'
 
 export default function SettingsScreen() {
   const { display, setDisplay, options, base, rates } = useCurrency()
-  const { user, logout } = useAuth()
+  const { user, logout, error: authError } = useAuth()
   const { isBannerVisible } = useConnectionStatus()
   const [currencyError, setCurrencyError] = useState<string | null>(null)
   const [savingCurrency, setSavingCurrency] = useState(false)
@@ -48,6 +49,45 @@ export default function SettingsScreen() {
 
   const initial = (user?.name ?? 'P').trim().charAt(0).toUpperCase()
   const rate = rates[display].toLocaleString('en-US', { maximumFractionDigits: 4 })
+
+  const confirmSignOut = useCallback(() => {
+    const pendingWrites = getPendingTransactionWriteState()
+    if (pendingWrites.isSending) {
+      Alert.alert(
+        'A change is syncing',
+        'Let the current request finish before signing out. You can try again once sync has completed.',
+        [{ text: 'Understood' }],
+      )
+      return
+    }
+
+    if (pendingWrites.count === 0 && pendingWrites.unresolvedFailures > 0) {
+      Alert.alert(
+        'Review the sync notice first',
+        'A previous offline change was rejected. Review and dismiss the notice at the top of the screen before signing out.',
+        [{ text: 'Understood' }],
+      )
+      return
+    }
+
+    if (pendingWrites.count === 0) {
+      void logout()
+      return
+    }
+
+    Alert.alert(
+      'Changes not saved to your account',
+      `${pendingWrites.count} change${pendingWrites.count === 1 ? ' has' : 's have'} not reached your account. Stay signed in and they can sync when you are online, or discard them now. Discarding permanently removes these changes from this phone.`,
+      [
+        { text: 'Keep me signed in', style: 'cancel' },
+        {
+          text: 'Discard changes',
+          style: 'destructive',
+          onPress: () => void logout(true),
+        },
+      ],
+    )
+  }, [logout])
 
   return (
     <SafeAreaView
@@ -222,10 +262,15 @@ export default function SettingsScreen() {
             iconTone="burgundy"
           />
           <AppText variant="bodySmall">
-            Signing out clears the stored token on this device. Your entries stay safely in
-            your account.
+            Signing out removes saved copies from this phone. Entries already saved to
+            your account will still be there.
           </AppText>
-          <InkButton variant="danger" icon="logout" onPress={logout}>
+          {authError ? (
+            <StickyNote label="sign out not completed" tone="warn">
+              {authError}
+            </StickyNote>
+          ) : null}
+          <InkButton variant="danger" icon="logout" onPress={confirmSignOut}>
             Sign out
           </InkButton>
         </PaperCard>

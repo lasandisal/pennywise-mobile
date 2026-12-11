@@ -184,6 +184,7 @@ export default function TransactionsScreen() {
           clientId: entry.clientId,
           previous: entry,
           fromUndo,
+          queued: !isOnline,
         },
         {
           onSuccess: (_response, variables) => {
@@ -419,6 +420,7 @@ export default function TransactionsScreen() {
                       id: item._id,
                       clientId: item.clientId,
                       previous: item,
+                      queued: !isOnline,
                     }
                     setPendingDelete(null)
                     setActionError(null)
