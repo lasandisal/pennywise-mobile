@@ -40,6 +40,17 @@ export function formatDateTime(value: string | Date): string {
   })}`
 }
 
+export function formatShortDateTime(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value)
+
+  if (Number.isNaN(date.getTime())) return '—'
+
+  return `${SHORT_DATE.format(date)} · ${date.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`
+}
+
 /** The API wants an ISO datetime WITH an offset, so send full-day bounds. */
 export function toIsoDayStart(date: Date): string {
   const start = new Date(date)

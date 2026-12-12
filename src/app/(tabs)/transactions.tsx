@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from 'react-native'
@@ -47,8 +48,8 @@ import { Icon } from '@/components/Icons'
 import { PaperTexture } from '@/components/PaperTexture'
 import { colors, fonts, layout, spacing } from '@/theme/native'
 import {
-  formatDateTime,
   formatMonthTitle,
+  formatShortDateTime,
   monthBounds,
   toDateInputValue,
   toIsoDayEnd,
@@ -216,17 +217,30 @@ export default function TransactionsScreen() {
     return () => clearTimeout(timeout)
   }, [restoreNotice])
 
-  const categories = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...EXPENSE_CATEGORIES,
-          ...INCOME_CATEGORIES,
-          ...entries.map((entry) => entry.category),
-        ]),
-      ].sort((a, b) => a.localeCompare(b)),
-    [entries],
-  )
+  const categories = useMemo(() => {
+    const baseCategories =
+      typeFilter === 'income'
+        ? INCOME_CATEGORIES
+        : typeFilter === 'expense'
+          ? EXPENSE_CATEGORIES
+          : [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES]
+    const entryCategories = entries
+      .filter((entry) => (typeFilter === 'all' ? true : entry.type === typeFilter))
+      .map((entry) => entry.category)
+
+    return [...new Set([...baseCategories, ...entryCategories])].sort((a, b) =>
+      a.localeCompare(b),
+    )
+  }, [entries, typeFilter])
+
+  const hasActiveFilters =
+    searchText.trim() !== '' || typeFilter !== 'all' || categoryFilter !== ''
+
+  const clearFilters = useCallback(() => {
+    setSearchText('')
+    setTypeFilter('all')
+    setCategoryFilter('')
+  }, [])
 
   const visible = useMemo(
     () =>
@@ -342,10 +356,10 @@ export default function TransactionsScreen() {
                 </AppText>
               ) : null}
 
-              <AppText variant="caption" numberOfLines={1}>
-                {formatDateTime(item.date)}
+              <AppText variant="caption" numberOfLines={2}>
+                {formatShortDateTime(item.date)}
                 {showArchived && item.archivedAt
-                  ? ` · archived ${formatDateTime(item.archivedAt)}`
+                  ? ` · archived ${formatShortDateTime(item.archivedAt)}`
                   : item.currency !== 'USD'
                     ? ` · stored ${item.currency}`
                     : ''}
@@ -578,7 +592,7 @@ export default function TransactionsScreen() {
         </PaperCard>
       ) : null}
 
-      <PaperCard style={{ padding: spacing.lg, gap: spacing.md }}>
+      <PaperCard style={{ padding: spacing.lg, gap: spacing.sm }}>
         <TextField
           label="Search every page"
           value={searchText}
@@ -600,7 +614,14 @@ export default function TransactionsScreen() {
                 }
                 active={typeFilter === next}
                 tone={next === 'expense' ? 'burgundy' : next === 'income' ? 'sage' : 'coffee'}
-                onPress={() => setTypeFilter(next)}
+                onPress={() => {
+                  setTypeFilter(next)
+                  if (next === 'income' && !INCOME_CATEGORIES.includes(categoryFilter as (typeof INCOME_CATEGORIES)[number])) {
+                    setCategoryFilter('')
+                  } else if (next === 'expense' && !EXPENSE_CATEGORIES.includes(categoryFilter as (typeof EXPENSE_CATEGORIES)[number])) {
+                    setCategoryFilter('')
+                  }
+                }}
               />
             ))}
           </View>
@@ -609,7 +630,12 @@ export default function TransactionsScreen() {
         {categories.length > 0 ? (
           <View style={{ gap: spacing.xs }}>
             <AppText variant="label">Category</AppText>
-            <View style={styles.chipRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.categoryStrip}
+            >
               <Chip
                 label="Any"
                 active={categoryFilter === ''}
@@ -625,14 +651,29 @@ export default function TransactionsScreen() {
                   onPress={() => setCategoryFilter(categoryFilter === cat ? '' : cat)}
                 />
               ))}
-            </View>
+            </ScrollView>
           </View>
         ) : null}
 
-        <AppText variant="caption" align="right">
-          Showing {visible.length} of {entries.length}{' '}
-          {entries.length === 1 ? 'entry' : 'entries'}
-        </AppText>
+        <View style={styles.filterFooter}>
+          {hasActiveFilters ? (
+            <Pressable
+              onPress={clearFilters}
+              accessibilityRole="button"
+              hitSlop={6}
+            >
+              <AppText variant="handSmall" tone="burgundy" style={{ textDecorationLine: 'underline' }}>
+                clear filters
+              </AppText>
+            </Pressable>
+          ) : (
+            <View />
+          )}
+          <AppText variant="caption" align="right">
+            Showing {visible.length} of {entries.length}{' '}
+            {entries.length === 1 ? 'entry' : 'entries'}
+          </AppText>
+        </View>
       </PaperCard>
     </View>
   )
@@ -881,5 +922,17 @@ const styles = {
     flexDirection: 'row' as const,
     flexWrap: 'wrap' as const,
     gap: spacing.xs,
+  },
+  categoryStrip: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: spacing.xs,
+    paddingRight: spacing.xs,
+  },
+  filterFooter: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    marginTop: spacing.xxs,
   },
 }

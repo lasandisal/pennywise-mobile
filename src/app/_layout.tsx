@@ -25,7 +25,7 @@ import { Caveat_400Regular } from '@expo-google-fonts/caveat/400Regular'
 import { Caveat_600SemiBold } from '@expo-google-fonts/caveat/600SemiBold'
 
 import { AuthProvider, useAuth } from '@/context/AuthContext'
-import { AppLockProvider } from '@/context/AppLockContext'
+import { AppLockProvider, useAppLock } from '@/context/AppLockContext'
 import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
 import { colors, fonts, spacing } from '@/theme/native'
@@ -56,6 +56,7 @@ if (Platform.OS !== 'web') {
 
 function RootNavigator() {
   const { user, initialising } = useAuth()
+  const { checking: lockChecking } = useAppLock()
   const isRestoringCache = useIsRestoring()
   const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
   const handledNotificationRef = useRef<string | null>(null)
@@ -166,7 +167,7 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
 
-      {initialising || isRestoringCache ? (
+      {initialising || isRestoringCache || (!!user && lockChecking) ? (
         <View style={styles.loadingOverlay}>
           <View style={styles.loadingMark}>
             <CoffeeRing size={76} opacity={0.22} />

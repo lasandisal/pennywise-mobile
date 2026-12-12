@@ -9,7 +9,6 @@
 
 import { useEffect } from 'react'
 import {
-  ActivityIndicator,
   BackHandler,
   Modal,
   Platform,
@@ -27,24 +26,19 @@ import { PaperCard } from './PaperCard'
 import { CoffeeRing, PaperTexture } from './PaperTexture'
 import { Stamp } from './Stamp'
 import { StickyNote } from './StickyNote'
-import { useAuth } from '@/context/AuthContext'
 import { useAppLock } from '@/context/AppLockContext'
 import { colors, layout, spacing } from '@/theme/native'
 
 export function AppLockScreen() {
-  const { sessionOrigin } = useAuth()
   const {
     locked,
-    checking,
     authenticating,
     error,
     authLabel,
     unlock,
   } = useAppLock()
 
-  const visible =
-    Platform.OS !== 'web' &&
-    (locked || (checking && sessionOrigin === 'restored'))
+  const visible = Platform.OS !== 'web' && locked
 
   useEffect(() => {
     if (!visible || Platform.OS === 'web') return
@@ -110,30 +104,19 @@ export function AppLockScreen() {
                 Only the keeper may turn this page.
               </AppText>
 
-              {checking && !locked ? (
-                <View style={styles.checking}>
-                  <ActivityIndicator size="small" color={colors.burgundy} />
-                  <AppText variant="caption" align="center">
-                    finding the key…
-                  </AppText>
-                </View>
-              ) : (
-                <>
-                  <AppText variant="bodySmall" align="center">
-                    Unlock with {authLabel}.
-                  </AppText>
+              <AppText variant="bodySmall" align="center">
+                Unlock with {authLabel}.
+              </AppText>
 
-                  <InkButton
-                    variant="primary"
-                    icon="key"
-                    onPress={() => void unlock()}
-                    disabled={authenticating}
-                    style={styles.unlockButton}
-                  >
-                    {authenticating ? 'Checking the seal…' : 'Unlock the ledger'}
-                  </InkButton>
-                </>
-              )}
+              <InkButton
+                variant="primary"
+                icon="key"
+                onPress={() => void unlock()}
+                disabled={authenticating}
+                style={styles.unlockButton}
+              >
+                {authenticating ? 'Checking the seal…' : 'Unlock the ledger'}
+              </InkButton>
 
               {error ? (
                 <StickyNote label="still closed" tone="warn">
@@ -211,11 +194,6 @@ const styles = StyleSheet.create({
   whisper: {
     fontSize: 23,
     lineHeight: 29,
-  },
-  checking: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
   },
   unlockButton: {
     alignSelf: 'stretch',

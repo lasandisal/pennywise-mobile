@@ -45,6 +45,7 @@ export function Chip({
   return (
     <Pressable
       onPress={onPress}
+      hitSlop={4}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       style={({ pressed }) => [
@@ -52,9 +53,9 @@ export function Chip({
           flexDirection: 'row',
           alignItems: 'center',
           gap: 5,
-          minHeight: 32,
+          minHeight: 36,
           paddingHorizontal: spacing.md,
-          paddingVertical: 5,
+          paddingVertical: 6,
           borderRadius: radius.sm,
           borderWidth: 1,
           borderColor: active ? tones.border : colors.border,

@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -15,7 +16,7 @@ import {
   ScrollView,
   View,
 } from 'react-native'
-import { Controller, useForm, type FieldErrors } from 'react-hook-form'
+import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -39,6 +40,7 @@ import {
 } from '@/types'
 import { fromMinor, isValidAmount, toCurrencyCode, toMinor, type CurrencyCode } from '@/utils/money'
 import {
+  formatShortDate,
   toDateInputValue,
   toIsoDayEnd,
   toIsoDayStart,
@@ -47,12 +49,13 @@ import {
 import {
   AppText,
   CategoryIcon,
-  Chip,
-  CollapsibleNote,
+  ChoiceModal,
+  NotePopup,
   InkButton,
   PaperCard,
   PaperTabs,
   PaperTexture,
+  PickerField,
   ReceiptClip,
   StickyNote,
   TextField,
@@ -144,6 +147,8 @@ export default function NewEntryScreen() {
   const [type, setType] = useState<TransactionType>(initialType)
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(initialCurrency)
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory)
+  const [currencyModalOpen, setCurrencyModalOpen] = useState(false)
+  const [datePickerMode, setDatePickerMode] = useState<'date' | 'time' | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -377,6 +382,20 @@ export default function NewEntryScreen() {
 
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
   const currencyCodes = Object.keys(options) as CurrencyCode[]
+  const currencyChoices = currencyCodes.map((code) => ({
+    value: code,
+    label: `${code} (${options[code].symbol}) · ${options[code].name}`,
+  }))
+  const watchedDate = useWatch({ control, name: 'date' })
+  const watchedTime = useWatch({ control, name: 'time' })
+  const pickerDateValue = (() => {
+    const candidate = new Date(`${watchedDate}T${watchedTime}:00`)
+    return Number.isNaN(candidate.getTime()) ? new Date() : candidate
+  })()
+  const formattedTimeLabel = pickerDateValue.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
   const isIncome = type === 'income'
   const categoryTone = isIncome
     ? { ink: colors.sageInk, tint: colors.sageTint, border: colors.sageInk }
@@ -399,10 +418,10 @@ export default function NewEntryScreen() {
         }}
       >
         {!isOnline ? (
-          <CollapsibleNote label="offline entry">
+          <NotePopup label="offline entry">
             Entries are saved on this device and sync when you reconnect. Receipt
             scanning and voice parsing need an internet connection.
-          </CollapsibleNote>
+          </NotePopup>
         ) : null}
 
         {!editId ? (
@@ -540,22 +559,12 @@ export default function NewEntryScreen() {
             />
 
             {/* Currency */}
-            <View style={{ gap: spacing.sm }}>
-              <AppText variant="label">In which currency?</AppText>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                {currencyCodes.map((code) => (
-                  <Chip
-                    key={code}
-                    label={`${code} ${options[code].symbol}`}
-                    active={selectedCurrency === code}
-                    onPress={() => {
-                      setSelectedCurrency(code)
-                      setValue('currency', code)
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
+            <PickerField
+              label="In which currency?"
+              value={`${selectedCurrency} (${options[selectedCurrency].symbol}) · ${options[selectedCurrency].name}`}
+              onPress={() => setCurrencyModalOpen(true)}
+              accessibilityLabel={`Choose currency, currently ${selectedCurrency}`}
+            />
 
             {/* Category */}
             <View style={{ gap: spacing.sm }}>
@@ -573,8 +582,7 @@ export default function NewEntryScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       style={({ pressed }) => ({
-                        flexBasis: '31%',
-                        flexGrow: 1,
+                        width: '31.5%',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: 4,
@@ -619,40 +627,119 @@ export default function NewEntryScreen() {
             </View>
 
             {/* Date + time */}
-            <View style={{ flexDirection: 'row', gap: spacing.md }}>
-              <Controller
-                control={control}
-                name="date"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <TextField
-                    label="Which day?"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="YYYY-MM-DD"
-                    keyboardType="numbers-and-punctuation"
-                    containerStyle={{ flex: 1 }}
-                    error={errors.date?.message}
-                  />
-                )}
-              />
-              <Controller
-                control={control}
-                name="time"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <TextField
-                    label="What time?"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="HH:MM"
-                    keyboardType="numbers-and-punctuation"
-                    containerStyle={{ width: 118 }}
-                    error={errors.time?.message}
-                  />
-                )}
-              />
-            </View>
+            {Platform.OS === 'web' ? (
+              <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                <Controller
+                  control={control}
+                  name="date"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <TextField
+                      label="Which day?"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      placeholder="YYYY-MM-DD"
+                      keyboardType="numbers-and-punctuation"
+                      containerStyle={{ flex: 1 }}
+                      error={errors.date?.message}
+                    />
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="time"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <TextField
+                      label="What time?"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      placeholder="HH:MM"
+                      keyboardType="numbers-and-punctuation"
+                      containerStyle={{ width: 118 }}
+                      error={errors.time?.message}
+                    />
+                  )}
+                />
+              </View>
+            ) : (
+              <View style={{ gap: spacing.sm }}>
+                <View style={{ flexDirection: 'row', gap: spacing.md }}>
+                  <View style={{ flex: 1, gap: spacing.xs }}>
+                    <PickerField
+                      label="Which day?"
+                      value={formatShortDate(pickerDateValue)}
+                      onPress={() =>
+                        setDatePickerMode((current) =>
+                          current === 'date' ? null : 'date',
+                        )
+                      }
+                      accessibilityLabel={`Choose day, currently ${formatShortDate(pickerDateValue)}`}
+                    />
+                    {errors.date ? (
+                      <AppText variant="caption" tone="burgundy">
+                        {errors.date.message}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  <View style={{ width: 132, gap: spacing.xs }}>
+                    <PickerField
+                      label="What time?"
+                      value={formattedTimeLabel}
+                      onPress={() =>
+                        setDatePickerMode((current) =>
+                          current === 'time' ? null : 'time',
+                        )
+                      }
+                      accessibilityLabel={`Choose time, currently ${formattedTimeLabel}`}
+                    />
+                    {errors.time ? (
+                      <AppText variant="caption" tone="burgundy">
+                        {errors.time.message}
+                      </AppText>
+                    ) : null}
+                  </View>
+                </View>
+
+                {datePickerMode ? (
+                  <View style={{ gap: spacing.sm }}>
+                    <DateTimePicker
+                      value={pickerDateValue}
+                      mode={datePickerMode}
+                      presentation={Platform.OS === 'android' ? 'dialog' : 'inline'}
+                      accentColor={categoryTone.ink}
+                      onValueChange={(_, selectedDate) => {
+                        if (selectedDate) {
+                          if (datePickerMode === 'date') {
+                            setValue('date', toDateInputValue(selectedDate), {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            })
+                          } else {
+                            setValue('time', toTimeInputValue(selectedDate), {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            })
+                          }
+                        }
+                        if (Platform.OS === 'android') {
+                          setDatePickerMode(null)
+                        }
+                      }}
+                      onDismiss={() => setDatePickerMode(null)}
+                    />
+                    {Platform.OS === 'ios' ? (
+                      <InkButton
+                        onPress={() => setDatePickerMode(null)}
+                        style={{ alignSelf: 'flex-end' }}
+                      >
+                        Done
+                      </InkButton>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            )}
 
             {/* Note */}
             <Controller
@@ -699,14 +786,27 @@ export default function NewEntryScreen() {
             </View>
 
             {isIncome ? (
-              <CollapsibleNote label="good to know">
+              <NotePopup label="good to know">
                 Income entries join the month&apos;s total straight away, so the balance
                 updates as soon as this is pinned.
-              </CollapsibleNote>
+              </NotePopup>
             ) : null}
           </PaperCard>
         ) : null}
       </ScrollView>
+
+      <ChoiceModal
+        visible={currencyModalOpen}
+        title="Choose currency"
+        items={currencyChoices}
+        selectedValue={selectedCurrency}
+        onSelect={(code) => {
+          const nextCode = toCurrencyCode(code)
+          setSelectedCurrency(nextCode)
+          setValue('currency', nextCode, { shouldDirty: true })
+        }}
+        onClose={() => setCurrencyModalOpen(false)}
+      />
     </KeyboardAvoidingView>
   )
 }

@@ -23,7 +23,7 @@ import { getPendingTransactionWriteState } from '@/offline/queryClient'
 import {
   AppText,
   Colophon,
-  CollapsibleNote,
+  NotePopup,
   InkButton,
   PaperCard,
   PickerField,
@@ -364,11 +364,11 @@ export default function SettingsScreen() {
             </StickyNote>
           ) : null}
 
-          <CollapsibleNote label="how this works">
+          <NotePopup label="how this works">
             This changes display only. Existing entries keep their original currency and
             amount. Switching {display} to another currency shows the same entries
             converted — it never rewrites or double-converts them.
-          </CollapsibleNote>
+          </NotePopup>
         </PaperCard>
 
         {/* ── Ledger lock ────────────────────────────────────────── */}
@@ -385,16 +385,16 @@ export default function SettingsScreen() {
             iconTone="burgundy"
           />
 
-          <CollapsibleNote label="kept on this phone">
+          <NotePopup label="kept on this phone">
             Pennywise asks your phone for Face ID, a fingerprint, or your passcode
             whenever the app opens or returns from the background. Your face,
             fingerprint, and passcode never leave your phone.
-          </CollapsibleNote>
+          </NotePopup>
 
           {Platform.OS === 'web' ? (
-            <CollapsibleNote label="mobile lock">
+            <NotePopup label="mobile lock">
               The ledger lock is available in the Pennywise app on your phone.
-            </CollapsibleNote>
+            </NotePopup>
           ) : !lockAvailable && !lockChecking ? (
             <StickyNote label="screen lock needed" tone="warn">
               Set a phone passcode, fingerprint, or Face ID first. Pennywise can then
@@ -468,17 +468,17 @@ export default function SettingsScreen() {
             iconTone="sage"
           />
 
-          <CollapsibleNote label="only if you want it">
+          <NotePopup label="only if you want it">
             Pennywise can send one daily reminder at your chosen time. We ask for
             notification permission only when you turn this on, and use it only for this
             reminder. Tapping it opens the entry form; anything you type, say, or scan
             stays a draft until you review and save it.
-          </CollapsibleNote>
+          </NotePopup>
 
           {Platform.OS === 'web' ? (
-            <CollapsibleNote label="mobile reminder">
+            <NotePopup label="mobile reminder">
               Daily reminders are available in the Pennywise app on your phone.
-            </CollapsibleNote>
+            </NotePopup>
           ) : (
             <>
               <View

@@ -62,8 +62,11 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   const [promptNonce, setPromptNonce] = useState(0)
 
   const appStateRef = useRef(AppState.currentState)
+  const wasBackgroundRef = useRef(false)
   const authInFlightRef = useRef(false)
   const lockedRef = useRef(false)
+  const enabledRef = useRef(false)
+  const availableRef = useRef(false)
   const loadedUserRef = useRef<string | null>(null)
 
   const updateLocked = useCallback((next: boolean) => {
@@ -71,12 +74,26 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     setLocked(next)
   }, [])
 
+  const updateEnabledState = useCallback((next: boolean) => {
+    enabledRef.current = next
+    setEnabledState(next)
+  }, [])
+
+  const updateAvailableState = useCallback((next: boolean) => {
+    availableRef.current = next
+    setAvailable(next)
+  }, [])
+
   const refreshSupport = useCallback(async () => {
     const support = await getAppLockSupport()
-    setAvailable(support.available)
+    updateAvailableState(support.available)
     setAuthLabel(support.authLabel)
+    if (!support.available && lockedRef.current) {
+      updateLocked(false)
+      setError(null)
+    }
     return support
-  }, [])
+  }, [updateAvailableState, updateLocked])
 
   const unlock = useCallback(async () => {
     if (Platform.OS === 'web') return false
@@ -94,12 +111,37 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     setError(null)
 
     try {
+      const support = await refreshSupport()
+      if (!support.available) {
+        updateLocked(false)
+        setError(null)
+        return true
+      }
+
       const result = await authenticateAppLock('Open the Pennywise ledger')
 
       if (result.success) {
         updateLocked(false)
         setError(null)
         return true
+      }
+
+      if (
+        result.error === 'not_enrolled' ||
+        result.error === 'passcode_not_set' ||
+        result.error === 'not_available'
+      ) {
+        const latestSupport = await refreshSupport()
+        if (
+          !latestSupport.available ||
+          result.error === 'not_enrolled' ||
+          result.error === 'passcode_not_set'
+        ) {
+          updateAvailableState(false)
+          updateLocked(false)
+          setError(null)
+          return false
+        }
       }
 
       setError(describeAppLockError(result.error))
@@ -112,7 +154,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
       authInFlightRef.current = false
       setAuthenticating(false)
     }
-  }, [updateLocked])
+  }, [refreshSupport, updateAvailableState, updateLocked])
 
   const setEnabled = useCallback(
     async (next: boolean) => {
@@ -129,12 +171,12 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
 
       try {
         if (!next) {
-          setEnabledState(false)
+          updateEnabledState(false)
           updateLocked(false)
           try {
             await setAppLockPreference(user.id, false)
           } catch (caught) {
-            setEnabledState(true)
+            updateEnabledState(true)
             throw caught
           }
           setNotice(
@@ -144,7 +186,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
         }
 
         const support = await getAppLockSupport()
-        setAvailable(support.available)
+        updateAvailableState(support.available)
         setAuthLabel(support.authLabel)
 
         if (!support.available) {
@@ -160,12 +202,12 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
           return false
         }
 
-        setEnabledState(true)
+        updateEnabledState(true)
         updateLocked(false)
         try {
           await setAppLockPreference(user.id, true)
         } catch (caught) {
-          setEnabledState(false)
+          updateEnabledState(false)
           throw caught
         }
         setNotice(
@@ -180,7 +222,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
         setSaving(false)
       }
     },
-    [updateLocked, user],
+    [updateAvailableState, updateEnabledState, updateLocked, user],
   )
 
   const lockNow = useCallback(() => {
@@ -212,8 +254,8 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
 
       if (!userId) {
         loadedUserRef.current = null
-        setEnabledState(false)
-        setAvailable(false)
+        updateEnabledState(false)
+        updateAvailableState(false)
         setChecking(false)
         updateLocked(false)
         setError(null)
@@ -221,8 +263,10 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      if (loadedUserRef.current === userId) return
-      loadedUserRef.current = userId
+      if (loadedUserRef.current === userId) {
+        setChecking(false)
+        return
+      }
 
       setChecking(true)
       setError(null)
@@ -237,21 +281,22 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
         if (!active) return
 
         const preference = storedPreference ?? true
-        setEnabledState(preference)
-        setAvailable(support.available)
+        updateEnabledState(preference)
+        updateAvailableState(support.available)
         setAuthLabel(support.authLabel)
 
         if (sessionOrigin === 'restored' && preference && support.available) {
           updateLocked(true)
         }
-        setChecking(false)
+        loadedUserRef.current = userId
       } catch (caught) {
         console.error('Could not prepare the ledger lock.', caught)
         if (!active) return
-        setEnabledState(false)
-        setAvailable(false)
-        setChecking(false)
+        updateEnabledState(false)
+        updateAvailableState(false)
         updateLocked(false)
+      } finally {
+        if (active) setChecking(false)
       }
     }
 
@@ -260,41 +305,61 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [initialising, sessionOrigin, updateLocked, user?.id])
+  }, [
+    initialising,
+    sessionOrigin,
+    updateAvailableState,
+    updateEnabledState,
+    updateLocked,
+    user?.id,
+  ])
 
-  // Seal on background, then ask again when the app is actually active.
+  // A disabled preference or missing phone lock must never leave the seal covering the journal.
+  useEffect(() => {
+    if ((!enabled || !available) && lockedRef.current) {
+      updateLocked(false)
+    }
+  }, [available, enabled, updateLocked])
+
+  // Seal on background, then refresh device lock support and prompt on return.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      const previous = appStateRef.current
       appStateRef.current = next
 
       if (next === 'background') {
-        if (user && enabled && available) {
+        wasBackgroundRef.current = true
+        if (user && enabledRef.current && availableRef.current) {
           setError(null)
           updateLocked(true)
         }
         return
       }
 
-      if (next === 'active' && previous === 'background') {
-        if (!lockedRef.current) {
-          void refreshSupport()
-        }
+      if (next === 'active') {
+        const returningFromBackground = wasBackgroundRef.current
+        wasBackgroundRef.current = false
 
-        if (
-          user &&
-          enabled &&
-          available &&
-          lockedRef.current &&
-          !authInFlightRef.current
-        ) {
-          setPromptNonce((value) => value + 1)
-        }
+        void refreshSupport().then((support) => {
+          if (!support.available) {
+            updateLocked(false)
+            return
+          }
+
+          if (
+            returningFromBackground &&
+            user &&
+            enabledRef.current &&
+            lockedRef.current &&
+            !authInFlightRef.current
+          ) {
+            setPromptNonce((value) => value + 1)
+          }
+        })
       }
     })
 
     return () => subscription.remove()
-  }, [available, enabled, refreshSupport, updateLocked, user])
+  }, [refreshSupport, updateLocked, user])
 
   // Prompt once per lock event. A cancelled prompt leaves the vintage screen up
   // until the person taps the seal again or backgrounds the app again.
