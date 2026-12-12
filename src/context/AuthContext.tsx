@@ -44,10 +44,18 @@ export type LoginResult =
   | { ok: true }
   | { ok: false; message: string; needsVerification: boolean }
 
+/**
+ * Where the current session came from: restored from a saved token on app start, or
+ * created by a fresh login/registration. The app lock uses this so it only seals the
+ * journal when opening an existing session — never immediately after signing in.
+ */
+export type SessionOrigin = 'restored' | 'interactive' | null
+
 interface AuthContextValue {
   user: AuthUser | null
   /** True while the stored token is being validated on first paint. */
   initialising: boolean
+  sessionOrigin: SessionOrigin
   signingIn: boolean
   error: string | null
   login: (email: string, password: string) => Promise<LoginResult>
@@ -109,6 +117,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
+  const [sessionOrigin, setSessionOrigin] = useState<SessionOrigin>(null)
   const [initialising, setInitialising] = useState(true)
   const [signingIn, setSigningIn] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -116,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const expireSession = useCallback(() => {
     setOfflineQueueSessionActive(false)
     setUser(null)
+    setSessionOrigin(null)
     setError('Your session expired. Please sign in again.')
     void cancelEveningReminders(user?.id).catch((caught: unknown) =>
       console.error('Could not cancel reminders for the expired session.', caught),
@@ -141,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
             setOfflineQueueSessionActive(false)
             setUser(null)
+            setSessionOrigin(null)
           }
           return
         }
@@ -149,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!savedUser) {
           await clearTokens()
           setOfflineQueueSessionActive(false)
+          setSessionOrigin(null)
           return
         }
 
@@ -162,11 +174,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ) {
           await clearTokens()
           await SecureStore.deleteAuthUser()
+          setSessionOrigin(null)
           return
         }
 
         if (!cancelled) {
           setOfflineQueueSessionActive(true)
+          setSessionOrigin('restored')
           setUser(profile)
           void syncEveningReminder(profile.id).catch((caught: unknown) =>
             console.error('Could not restore the evening reminder.', caught),
@@ -174,6 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (caught) {
         console.error('Could not restore the saved sign-in.', caught)
+        if (!cancelled) setSessionOrigin(null)
       } finally {
         if (!cancelled) {
           setInitialising(false)
@@ -207,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
         await SecureStore.setAuthUser(JSON.stringify(signedInUser))
         setOfflineQueueSessionActive(true)
+        setSessionOrigin('interactive')
         setUser(signedInUser)
         void syncEveningReminder(signedInUser.id).catch((caught: unknown) =>
           console.error('Could not schedule the evening reminder.', caught),
@@ -255,6 +271,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (payload.refreshToken) await setRefreshToken(payload.refreshToken)
           await SecureStore.setAuthUser(JSON.stringify(signedInUser))
           setOfflineQueueSessionActive(true)
+          setSessionOrigin('interactive')
           setUser(signedInUser)
           void syncEveningReminder(signedInUser.id).catch((caught: unknown) =>
             console.error('Could not schedule the evening reminder.', caught),
@@ -301,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await cancelEveningReminders(user?.id)
         await Promise.all([clearTokens(), SecureStore.deleteAuthUser()])
         setUser(null)
+        setSessionOrigin(null)
         setError(null)
         await api.logout(refreshToken).catch(() => undefined)
       } catch (caught) {
@@ -333,6 +351,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       initialising,
+      sessionOrigin,
       signingIn,
       error,
       login,
@@ -344,6 +363,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       user,
       initialising,
+      sessionOrigin,
       signingIn,
       error,
       login,

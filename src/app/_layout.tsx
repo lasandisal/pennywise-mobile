@@ -25,12 +25,14 @@ import { Caveat_400Regular } from '@expo-google-fonts/caveat/400Regular'
 import { Caveat_600SemiBold } from '@expo-google-fonts/caveat/600SemiBold'
 
 import { AuthProvider, useAuth } from '@/context/AuthContext'
+import { AppLockProvider } from '@/context/AppLockContext'
 import { CurrencyProvider } from '@/context/CurrencyContext'
 import { MonthProvider } from '@/context/MonthContext'
 import { colors, fonts, spacing } from '@/theme/native'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { OfflineSyncNotice } from '@/components/OfflineSyncNotice'
 import { BudgetAlertBridge } from '@/components/BudgetAlertBridge'
+import { AppLockScreen } from '@/components/AppLockScreen'
 import { ConnectionStatusProvider, useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { CoffeeRing } from '@/components/PaperTexture'
 import {
@@ -173,6 +175,8 @@ function RootNavigator() {
           <Text style={styles.loadingText}>opening your ledger…</Text>
         </View>
       ) : null}
+
+      <AppLockScreen />
     </View>
   )
 }
@@ -210,13 +214,15 @@ export default function RootLayout() {
         onSuccess={resumeOfflineMutations}
       >
         <AuthProvider>
-          <CurrencyProvider>
-            <MonthProvider>
-              <ConnectionStatusProvider>
-                <RootNavigator />
-              </ConnectionStatusProvider>
-            </MonthProvider>
-          </CurrencyProvider>
+          <AppLockProvider>
+            <CurrencyProvider>
+              <MonthProvider>
+                <ConnectionStatusProvider>
+                  <RootNavigator />
+                </ConnectionStatusProvider>
+              </MonthProvider>
+            </CurrencyProvider>
+          </AppLockProvider>
         </AuthProvider>
       </PersistQueryClientProvider>
     </SafeAreaProvider>

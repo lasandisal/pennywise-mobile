@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { useCurrency } from '@/context/CurrencyContext'
 import { useAuth } from '@/context/AuthContext'
+import { useAppLock } from '@/context/AppLockContext'
 import { useConnectionStatus } from '@/hooks/useConnectionStatus'
 import { getPendingTransactionWriteState } from '@/offline/queryClient'
 import {
@@ -57,6 +58,17 @@ function formatReminderTime(time: string) {
 export default function SettingsScreen() {
   const { display, setDisplay, options, base, rates } = useCurrency()
   const { user, logout, error: authError } = useAuth()
+  const {
+    enabled: lockEnabled,
+    available: lockAvailable,
+    authLabel,
+    checking: lockChecking,
+    saving: savingLock,
+    error: lockError,
+    notice: lockNotice,
+    setEnabled: setLockEnabled,
+    lockNow,
+  } = useAppLock()
   const { isBannerVisible } = useConnectionStatus()
   const [currencyError, setCurrencyError] = useState<string | null>(null)
   const [savingCurrency, setSavingCurrency] = useState(false)
@@ -356,6 +368,89 @@ export default function SettingsScreen() {
             amount. Switching {display} to another currency shows the same entries
             converted — it never rewrites or double-converts them.
           </StickyNote>
+        </PaperCard>
+
+        {/* ── Ledger lock ────────────────────────────────────────── */}
+        <PaperCard
+          tape="coffee"
+          tapePosition="top-right"
+          tapeLabel="privacy"
+          style={{ padding: spacing.xl, gap: spacing.md }}
+        >
+          <SectionHeader
+            title="Lock this ledger"
+            caption="ask your phone to check it’s you when the journal opens"
+            icon="lock"
+            iconTone="burgundy"
+          />
+
+          <StickyNote label="kept on this phone" tone="info">
+            Pennywise asks your phone for Face ID, a fingerprint, or your passcode
+            whenever the app opens or returns from the background. Your face,
+            fingerprint, and passcode never leave your phone.
+          </StickyNote>
+
+          {Platform.OS === 'web' ? (
+            <StickyNote label="mobile lock" tone="info">
+              The ledger lock is available in the Pennywise app on your phone.
+            </StickyNote>
+          ) : !lockAvailable && !lockChecking ? (
+            <StickyNote label="screen lock needed" tone="warn">
+              Set a phone passcode, fingerprint, or Face ID first. Pennywise can then
+              seal the journal every time it opens.
+            </StickyNote>
+          ) : (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="bodySmall" style={{ fontFamily: fonts.bodySemi }}>
+                  Ask when the ledger opens
+                </AppText>
+                <AppText variant="caption">
+                  {lockChecking
+                    ? 'Checking this phone…'
+                    : lockEnabled
+                      ? `Using ${authLabel}`
+                      : 'Off — the journal opens straight away'}
+                </AppText>
+              </View>
+              <Switch
+                value={lockEnabled && lockAvailable}
+                onValueChange={(next) => void setLockEnabled(next)}
+                disabled={lockChecking || savingLock || !lockAvailable}
+                accessibilityLabel="Lock the ledger when the app opens"
+                accessibilityState={{
+                  checked: lockEnabled && lockAvailable,
+                  disabled: lockChecking || savingLock || !lockAvailable,
+                }}
+                trackColor={{ false: colors.ruleStrong, true: colors.burgundy }}
+                thumbColor={colors.cream}
+              />
+            </View>
+          )}
+
+          {lockAvailable && lockEnabled ? (
+            <InkButton variant="secondary" icon="lock" onPress={lockNow}>
+              Lock the ledger now
+            </InkButton>
+          ) : null}
+
+          {lockNotice ? (
+            <StickyNote label="lock updated" tone="info">
+              {lockNotice}
+            </StickyNote>
+          ) : null}
+          {lockError ? (
+            <StickyNote label="lock not changed" tone="warn">
+              {lockError}
+            </StickyNote>
+          ) : null}
         </PaperCard>
 
         {/* ── Evening reminder ──────────────────────────────────── */}

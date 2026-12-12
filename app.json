@@ -50,6 +50,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Pennywise uses Face ID to unlock your private ledger."
+        }
+      ],
       "expo-speech-recognition",
       "expo-camera"
     ],

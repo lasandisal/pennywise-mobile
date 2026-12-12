@@ -1,0 +1,363 @@
+/**
+ * AppLockContext — owns the private-ledger seal.
+ *
+ * A saved session is sealed when the app first opens. Every return from the
+ * background reseals it if the account has the lock enabled. The provider only
+ * orchestrates; the actual fingerprint/face/passcode check happens in
+ * `expo-local-authentication`, on the device.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { AppState, Platform } from 'react-native'
+
+import { useAuth } from './AuthContext'
+import {
+  authenticateAppLock,
+  describeAppLockError,
+  getAppLockPreference,
+  getAppLockSupport,
+  setAppLockPreference,
+} from '@/utils/appLock'
+
+interface AppLockContextValue {
+  /** The account preference. The lock can only actually engage when `available`. */
+  enabled: boolean
+  available: boolean
+  authLabel: string
+  /** True while the account's preference and this phone's support are loading. */
+  checking: boolean
+  locked: boolean
+  authenticating: boolean
+  saving: boolean
+  error: string | null
+  notice: string | null
+  setEnabled: (next: boolean) => Promise<boolean>
+  unlock: () => Promise<boolean>
+  lockNow: () => void
+  clearFeedback: () => void
+}
+
+const AppLockContext = createContext<AppLockContextValue | null>(null)
+
+export function AppLockProvider({ children }: { children: ReactNode }) {
+  const { user, initialising, sessionOrigin } = useAuth()
+  const [enabled, setEnabledState] = useState(false)
+  const [available, setAvailable] = useState(false)
+  const [authLabel, setAuthLabel] = useState('your phone’s screen lock')
+  const [checking, setChecking] = useState(true)
+  const [locked, setLocked] = useState(false)
+  const [authenticating, setAuthenticating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [promptNonce, setPromptNonce] = useState(0)
+
+  const appStateRef = useRef(AppState.currentState)
+  const authInFlightRef = useRef(false)
+  const lockedRef = useRef(false)
+  const loadedUserRef = useRef<string | null>(null)
+
+  const updateLocked = useCallback((next: boolean) => {
+    lockedRef.current = next
+    setLocked(next)
+  }, [])
+
+  const refreshSupport = useCallback(async () => {
+    const support = await getAppLockSupport()
+    setAvailable(support.available)
+    setAuthLabel(support.authLabel)
+    return support
+  }, [])
+
+  const unlock = useCallback(async () => {
+    if (Platform.OS === 'web') return false
+    if (
+      !lockedRef.current ||
+      authInFlightRef.current ||
+      appStateRef.current === 'background' ||
+      appStateRef.current === 'inactive'
+    ) {
+      return false
+    }
+
+    authInFlightRef.current = true
+    setAuthenticating(true)
+    setError(null)
+
+    try {
+      const result = await authenticateAppLock('Open the Pennywise ledger')
+
+      if (result.success) {
+        updateLocked(false)
+        setError(null)
+        return true
+      }
+
+      setError(describeAppLockError(result.error))
+      return false
+    } catch (caught) {
+      console.error('Could not ask the phone to unlock the ledger.', caught)
+      setError('The phone could not check your identity. Please try again.')
+      return false
+    } finally {
+      authInFlightRef.current = false
+      setAuthenticating(false)
+    }
+  }, [updateLocked])
+
+  const setEnabled = useCallback(
+    async (next: boolean) => {
+      if (!user) return false
+
+      if (Platform.OS === 'web') {
+        setError('The ledger lock is available in the Pennywise phone app.')
+        return false
+      }
+
+      setSaving(true)
+      setError(null)
+      setNotice(null)
+
+      try {
+        if (!next) {
+          setEnabledState(false)
+          updateLocked(false)
+          try {
+            await setAppLockPreference(user.id, false)
+          } catch (caught) {
+            setEnabledState(true)
+            throw caught
+          }
+          setNotice(
+            'The ledger will open without asking. You can turn the lock back on at any time.',
+          )
+          return true
+        }
+
+        const support = await getAppLockSupport()
+        setAvailable(support.available)
+        setAuthLabel(support.authLabel)
+
+        if (!support.available) {
+          setError(
+            'Set a phone passcode, fingerprint, or Face ID first, then try again.',
+          )
+          return false
+        }
+
+        const result = await authenticateAppLock('Turn on the ledger lock')
+        if (!result.success) {
+          setError(describeAppLockError(result.error))
+          return false
+        }
+
+        setEnabledState(true)
+        updateLocked(false)
+        try {
+          await setAppLockPreference(user.id, true)
+        } catch (caught) {
+          setEnabledState(false)
+          throw caught
+        }
+        setNotice(
+          `The ledger will ask for ${support.authLabel} next time it opens or returns from the background.`,
+        )
+        return true
+      } catch (caught) {
+        console.error('Could not change the ledger lock.', caught)
+        setError('Could not change the ledger lock. Please try again.')
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+    [updateLocked, user],
+  )
+
+  const lockNow = useCallback(() => {
+    if (!user || !enabled || !available) return
+
+    setError(null)
+    setNotice(null)
+    updateLocked(true)
+  }, [available, enabled, updateLocked, user])
+
+  const clearFeedback = useCallback(() => {
+    setError(null)
+    setNotice(null)
+  }, [])
+
+  // Load the account preference and the phone's capabilities once per signed-in user.
+  useEffect(() => {
+    if (initialising) return
+
+    let active = true
+
+    const prepare = async () => {
+      // Let the effect finish before touching React state. This is still a
+      // microtask, but it keeps the first paint from cascading state updates.
+      await Promise.resolve()
+      if (!active) return
+
+      const userId = user?.id ?? null
+
+      if (!userId) {
+        loadedUserRef.current = null
+        setEnabledState(false)
+        setAvailable(false)
+        setChecking(false)
+        updateLocked(false)
+        setError(null)
+        setNotice(null)
+        return
+      }
+
+      if (loadedUserRef.current === userId) return
+      loadedUserRef.current = userId
+
+      setChecking(true)
+      setError(null)
+      setNotice(null)
+      updateLocked(false)
+
+      try {
+        const [storedPreference, support] = await Promise.all([
+          getAppLockPreference(userId),
+          getAppLockSupport(),
+        ])
+        if (!active) return
+
+        const preference = storedPreference ?? true
+        setEnabledState(preference)
+        setAvailable(support.available)
+        setAuthLabel(support.authLabel)
+
+        if (sessionOrigin === 'restored' && preference && support.available) {
+          updateLocked(true)
+        }
+        setChecking(false)
+      } catch (caught) {
+        console.error('Could not prepare the ledger lock.', caught)
+        if (!active) return
+        setEnabledState(false)
+        setAvailable(false)
+        setChecking(false)
+        updateLocked(false)
+      }
+    }
+
+    void prepare()
+
+    return () => {
+      active = false
+    }
+  }, [initialising, sessionOrigin, updateLocked, user?.id])
+
+  // Seal on background, then ask again when the app is actually active.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      const previous = appStateRef.current
+      appStateRef.current = next
+
+      if (next === 'background') {
+        if (user && enabled && available) {
+          setError(null)
+          updateLocked(true)
+        }
+        return
+      }
+
+      if (next === 'active' && previous === 'background') {
+        if (!lockedRef.current) {
+          void refreshSupport()
+        }
+
+        if (
+          user &&
+          enabled &&
+          available &&
+          lockedRef.current &&
+          !authInFlightRef.current
+        ) {
+          setPromptNonce((value) => value + 1)
+        }
+      }
+    })
+
+    return () => subscription.remove()
+  }, [available, enabled, refreshSupport, updateLocked, user])
+
+  // Prompt once per lock event. A cancelled prompt leaves the vintage screen up
+  // until the person taps the seal again or backgrounds the app again.
+  useEffect(() => {
+    if (!locked) return
+    if (
+      appStateRef.current === 'background' ||
+      appStateRef.current === 'inactive'
+    ) {
+      return
+    }
+
+    const timer = setTimeout(() => {
+      void unlock()
+    }, 350)
+
+    return () => clearTimeout(timer)
+  }, [locked, promptNonce, unlock])
+
+  const value = useMemo<AppLockContextValue>(
+    () => ({
+      enabled,
+      available,
+      authLabel,
+      checking,
+      locked,
+      authenticating,
+      saving,
+      error,
+      notice,
+      setEnabled,
+      unlock,
+      lockNow,
+      clearFeedback,
+    }),
+    [
+      enabled,
+      available,
+      authLabel,
+      checking,
+      locked,
+      authenticating,
+      saving,
+      error,
+      notice,
+      setEnabled,
+      unlock,
+      lockNow,
+      clearFeedback,
+    ],
+  )
+
+  return (
+    <AppLockContext.Provider value={value}>{children}</AppLockContext.Provider>
+  )
+}
+
+export function useAppLock(): AppLockContextValue {
+  const context = useContext(AppLockContext)
+
+  if (!context) {
+    throw new Error('useAppLock must be used inside an AppLockProvider.')
+  }
+
+  return context
+}

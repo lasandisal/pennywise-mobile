@@ -1,6 +1,7 @@
 /** Shared UI for the Pennywise vintage scrapbook design system. */
 
 export { AppText } from './AppText'
+export { AppLockScreen } from './AppLockScreen'
 export { AuthShell } from './AuthShell'
 export { BudgetEnvelopeCard } from './BudgetEnvelopeCard'
 export { Chip, PaperTabs, PickerField, TextField } from './Controls'

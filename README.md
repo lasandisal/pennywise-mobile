@@ -45,6 +45,7 @@ What makes it different:
 - **A reminder that opens the page** — turn on one daily evening notification at a time you choose; tapping it takes you straight to a blank entry, so recording takes seconds.
 - **A paper envelope for every category** — set a monthly limit per category and watch it fill from your cached spending. Pennywise nudges you once at 80% and once at 100%, even when you are offline.
 - **A monthly letter, not a dashboard** — the top category, the biggest single expense, and savings against last month are written into a handwritten page from the entries already on your phone. No AI call, so it reads the same offline.
+- **A sealed ledger** — when the app opens or returns from the background, Face ID, a fingerprint, or the phone passcode unlocks it. The vintage lock screen keeps every page covered, and the per-account preference can be turned off under Settings.
 - **Your transactions keep working offline** — add, edit or delete entries with no connection; changes queue on the device and sync automatically when you reconnect.
 - **Multi-currency without rewriting history** — every entry keeps its original amount and currency. Changing the display currency converts totals and charts for viewing only; the stored records never change.
 - **One month across the whole app** — Today, Ledger and Charts share the same month, while the all-time net is calculated from your entire history and every change leaves an activity trail.
@@ -80,12 +81,13 @@ Here is the complete end-to-end flow of how a user moves through Pennywise Mobil
 
 ```
 App opens → SafeAreaProvider → PersistQueryClientProvider
-    → AuthProvider → CurrencyProvider → MonthProvider
+    → AuthProvider → AppLockProvider → CurrencyProvider → MonthProvider
     → ConnectionStatusProvider → RootNavigator
 ```
 
 - Previously saved pages and any pending changes are restored from this phone's storage. The navigator waits for restoration and local session initialization before showing its screens.
 - `AuthProvider` restores the saved account profile and tokens from `expo-secure-store` without requiring a network request.
+- If the restored account has the ledger lock enabled and the phone has a passcode or biometric, the journal opens behind the vintage lock screen and asks the phone to verify the reader. A fresh login does not immediately re-prompt; subsequent app opens and returns from the background do.
 - Authenticated requests refresh expired access tokens when possible. If the refresh session is invalid, queued writes stay on the device and pause until the same account signs in again; network errors do not sign the user out.
 - If no saved session exists, the user is shown the **Auth screens** (Login / Register).
 - While the session is being restored, a loading spinner is shown.
@@ -183,6 +185,7 @@ The Charts screen (`src/app/(tabs)/charts.tsx`) shows visual summaries:
 The Settings screen (`src/app/(tabs)/settings.tsx`) has preference and account cards:
 
 - **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved in SecureStore and stays selected until changed. Changing display currency does **not** rewrite stored amounts; entries are converted for display using the app's local reference rates.
+- **Lock this ledger** — On by default when the phone can authenticate. A vintage sealed page covers the journal whenever the app opens with a restored session or returns from the background, and the phone is asked for Face ID, a fingerprint, or the device passcode. Turning the lock on confirms the check first; turning it off is immediate. **Lock the ledger now** lets you try the seal on demand. The preference is kept per account in SecureStore, and no face, fingerprint, or passcode data is ever stored by Pennywise.
 - **Evening check-in** — Optionally receive one local reminder each day. It is off by default; turning it on explains and requests notification permission, and the time can be changed (default **8:30 PM**). The selected clock time follows the phone's current time zone. Tapping the reminder opens the Type, Say, and Scan choices; voice or receipt details remain a draft until reviewed and saved. The preference is kept per account on this phone, and its scheduled reminder is canceled when you sign out. If Android cannot create Pennywise's notification category, the reminder uses Android's default category instead.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
 
@@ -369,7 +372,7 @@ This is a common point of confusion. Here is the distinction:
 | **Monthly Letter** | `/letter` | Handwritten local summary of top category, biggest expense, and savings vs last month |
 | **Charts** | `/(tabs)/charts` | Category bars and daily running balance |
 | **Activity** | `/(tabs)/activity` | Read-only chronological event history |
-| **Settings** | `/(tabs)/settings` | Display currency, user profile, sign out |
+| **Settings** | `/(tabs)/settings` | Display currency, ledger lock, user profile, sign out |
 | **New Entry** | `/new` | Create or correct a transaction (modal) |
 
 ---
@@ -386,14 +389,15 @@ Pennywise is two deployables: the **Expo / React Native app** in this repository
 | Navigation | Expo Router | File-based routes, modal and tab navigation, and auth-gated screens. |
 | Server state and offline writes | TanStack Query v5, `@tanstack/react-query-persist-client` | Query caching, persisted cache, optimistic transactions, and paused mutation replay. |
 | Connectivity | `@react-native-community/netinfo` | Feeds online/offline state into TanStack Query. |
-| Device persistence | AsyncStorage and Expo SecureStore | AsyncStorage persists selected query data and paused writes; SecureStore holds tokens, profile, and display currency. |
+| Device persistence | AsyncStorage and Expo SecureStore | AsyncStorage persists selected query data and paused writes; SecureStore holds tokens, profile, display currency, and the per-account ledger-lock preference. |
+| Ledger lock | `expo-local-authentication` | The phone checks Face ID, fingerprint, or passcode whenever a restored session opens or returns from the background. The app only receives success or an error code. |
 | Budget envelopes | TanStack Query month cache + AsyncStorage | Per-category monthly limits stored per account, with progress computed from already-cached transactions so it works offline. |
 | Envelope alerts | `expo-notifications` | Local 80% and 100% alerts evaluated on the phone from cached spending, deduplicated once per threshold per month. |
 | Monthly letter | Local aggregation of TanStack Query month data | Top category, biggest expense, and savings comparison written into a handwritten page; no AI request or backend endpoint. |
 | Forms and validation | React Hook Form, Zod, `@hookform/resolvers` | Validates entry and authentication forms before submitting. |
-| Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-notifications`, `expo-crypto` | Receipt capture/gallery selection, native speech recognition, the daily evening reminder, and transaction client IDs. |
+| Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-notifications`, `expo-crypto`, `expo-local-authentication` | Receipt capture/gallery selection, native speech recognition, the daily evening reminder, transaction client IDs, and the device biometric/passcode check for the ledger lock. |
 | UI | React Native components, `StyleSheet`, `FlatList`, custom theme/components | Scrapbook presentation, lists, and custom bar visualizations. |
-| App state | React Context | Authentication, selected display currency, and selected month. |
+| App state | React Context | Authentication, the app lock, selected display currency, and selected month. |
 | API client | `fetch` + typed API helpers | Authenticated requests to the Pennywise REST API, including timeout and session refresh handling. |
 | Native builds | EAS Build | Cloud builds for internal Android APKs and store-ready production artifacts. |
 
@@ -445,12 +449,12 @@ src/
 │   └── letter.tsx          # Local monthly letter from cached entries
 ├── api/                    # API client and endpoint methods
 ├── components/             # Shared scrapbook UI, forms, receipt and voice clips
-├── context/                # Auth, currency, and selected-month state
+├── context/                # Auth, app lock, currency, and selected-month state
 ├── hooks/                  # Connection status and local budget envelope hooks
 ├── offline/                # Persisted QueryClient and transaction mutation defaults
 ├── theme/                  # Colors, typography, and native design tokens
 ├── types.ts                # Shared mobile API/domain types
-└── utils/                  # Money, dates, storage, statistics, budgets, alerts, and letters
+└── utils/                  # Money, dates, storage, statistics, budgets, alerts, letters, and app lock
 ```
 
 ---
@@ -461,7 +465,7 @@ src/
 
 - Node.js compatible with the installed Expo SDK and npm
 - An Expo account for EAS cloud builds
-- Expo Go (optional; native speech recognition is not available in Expo Go)
+- Expo Go (optional; native speech recognition and iOS Face ID are not available in Expo Go)
 - Android Studio (optional, for Android emulator)
 
 ### 1. Clone the repository
@@ -562,7 +566,9 @@ Pennywise uses a **scrapbook/journal-inspired design** ("tea-stained paper") to 
 
 **Auth strategy:** JWT access token (short-lived) + rotating refresh token. If a refresh token is reused (stolen), the backend revokes **all** sessions for that user — a stolen token cannot be used to hijack the account indefinitely.
 
-The app persists successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage without a time-based expiry. The persisted cache is versioned and cleared on completed sign out; access and refresh tokens, the saved account profile, and display currency remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index and uses revision checks to reject stale transaction edits.
+The app persists successful transaction, investment, and activity queries plus paused transaction mutations in AsyncStorage without a time-based expiry. The persisted cache is versioned and cleared on completed sign out; access and refresh tokens, the saved account profile, display currency, and the per-account app-lock preference remain in SecureStore. Transaction creates, edits, archives, and restores are serialized and replayed after reconnecting. The backend enforces create idempotency with a unique per-user `clientId` index and uses revision checks to reject stale transaction edits.
+
+**Ledger lock:** The app-lock preference is stored per account under `pennywise.appLock.<userId>` in SecureStore. If no choice has been saved, it is treated as on when the phone has a screen lock, fingerprint, or Face ID. The lock engages for a restored session when the app opens and on every return from the background; it does not immediately re-prompt after a fresh login. Verification is delegated to the operating system through `expo-local-authentication`. Pennywise never receives or stores biometric data, and the check works offline. Set a phone passcode, fingerprint, or Face ID before enabling it; the preference can be turned off under Settings → **Lock this ledger**.
 
 Login, registration, email verification, password recovery, receipt parsing, and voice parsing require an internet connection. The Vault is read-only offline when cached holdings are available; investment writes and withdrawals require an internet connection and are never queued.
 
@@ -598,7 +604,7 @@ There is no test script configured in `package.json` yet.
 
 ## 🌱 Project Status
 
-Pennywise Mobile is under active development and uses the Pennywise REST backend. The mobile app includes authentication, transaction management, offline transaction writes, activity history, display-currency settings, charts, investments, receipt drafts, and voice-entry drafts. Receipt and voice parsing depend on correctly configured backend AI providers; their results are drafts and must be reviewed before saving.
+Pennywise Mobile is under active development and uses the Pennywise REST backend. The mobile app includes authentication, a biometric/passcode ledger lock, transaction management, offline transaction writes, activity history, display-currency settings, charts, investments, receipt drafts, and voice-entry drafts. Receipt and voice parsing depend on correctly configured backend AI providers; their results are drafts and must be reviewed before saving.
 
 ---
 
