@@ -48,6 +48,7 @@ import {
   AppText,
   CategoryIcon,
   Chip,
+  CollapsibleNote,
   InkButton,
   PaperCard,
   PaperTabs,
@@ -398,10 +399,10 @@ export default function NewEntryScreen() {
         }}
       >
         {!isOnline ? (
-          <StickyNote label="offline entry" tone="info">
+          <CollapsibleNote label="offline entry">
             Entries are saved on this device and sync when you reconnect. Receipt
             scanning and voice parsing need an internet connection.
-          </StickyNote>
+          </CollapsibleNote>
         ) : null}
 
         {!editId ? (
@@ -698,10 +699,10 @@ export default function NewEntryScreen() {
             </View>
 
             {isIncome ? (
-              <StickyNote label="good to know" tone="info">
+              <CollapsibleNote label="good to know">
                 Income entries join the month&apos;s total straight away, so the balance
                 updates as soon as this is pinned.
-              </StickyNote>
+              </CollapsibleNote>
             ) : null}
           </PaperCard>
         ) : null}

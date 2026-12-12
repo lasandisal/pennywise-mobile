@@ -9,6 +9,7 @@ import { InvestmentForm } from '@/components/InvestmentForm'
 import { VaultPage } from '@/components/VaultPage'
 import {
   AppText,
+  CollapsibleNote,
   InkButton,
   PaperTabs,
   PaperTexture,
@@ -281,14 +282,13 @@ export default function VaultScreen() {
 
       {!isOnline ? (
         <View style={{ ...layout.contentWidth, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
-          <StickyNote
+          <CollapsibleNote
             label={data ? 'vault view only' : 'vault unavailable offline'}
-            tone="info"
           >
             {data
               ? 'Saved holdings on this phone are view-only. Adding, editing, archiving, restoring, and withdrawals need an internet connection.'
               : 'This Vault has not been loaded on this phone yet. Connect to the internet to load it; Vault changes are not queued offline.'}
-          </StickyNote>
+          </CollapsibleNote>
         </View>
       ) : null}
 

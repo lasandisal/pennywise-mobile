@@ -24,6 +24,7 @@ import { api } from '@/api/client'
 import {
   AppText,
   BudgetEnvelopeCard,
+  CollapsibleNote,
   DashedRule,
   InkButton,
   MonthStepper,
@@ -377,18 +378,18 @@ export default function BudgetsScreen() {
 
         <MonthStepper subtitle="spent against each paper limit" />
 
-        <StickyNote label="how the envelopes work" tone="info">
+        <CollapsibleNote label="how the envelopes work">
           Give a category a monthly limit and it becomes a paper envelope. Spending
           in {monthTitle} fills it up. Your limits repeat every month until you change
           them, and Pennywise can nudge you at 80% and 100%.
-        </StickyNote>
+        </CollapsibleNote>
 
         {!isOnline ? (
-          <StickyNote label="still filling offline" tone="info">
+          <CollapsibleNote label="still filling offline">
             Progress is read from entries already saved on this phone, so the
             envelopes keep working without a connection. Limit changes are saved
             on this phone too.
-          </StickyNote>
+          </CollapsibleNote>
         ) : null}
 
         {feedback ? (
@@ -515,16 +516,16 @@ export default function BudgetsScreen() {
             iconTone="sage"
           />
 
-          <StickyNote label="on this phone only" tone="info">
+          <CollapsibleNote label="on this phone only">
             Alerts are local notifications. They are checked from entries already
             saved on this phone, so an envelope can warn you even when you are
             offline. Each threshold speaks once per month.
-          </StickyNote>
+          </CollapsibleNote>
 
           {Platform.OS === 'web' ? (
-            <StickyNote label="mobile envelope alerts" tone="info">
+            <CollapsibleNote label="mobile envelope alerts">
               Envelope alerts are available in the Pennywise app on your phone.
-            </StickyNote>
+            </CollapsibleNote>
           ) : (
             <View
               style={{

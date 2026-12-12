@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router'
 import { api } from '@/api/client'
 import {
   AppText,
+  CollapsibleNote,
   DashedRule,
   InkButton,
   MonthStepper,
@@ -229,17 +230,17 @@ export default function MonthlyLetterScreen() {
         <MonthStepper subtitle="read another month’s letter" />
 
         {!isOnline ? (
-          <StickyNote label="written on this phone" tone="info">
+          <CollapsibleNote label="written on this phone">
             This letter is made from the pages already saved on your phone. You
             can read it without a connection, and nothing is sent anywhere.
-          </StickyNote>
+          </CollapsibleNote>
         ) : null}
 
         {usingSavedPages ? (
-          <StickyNote label="using the saved pages" tone="info">
+          <CollapsibleNote label="using the saved pages">
             The latest refresh did not finish, so this letter is written from the
             entries already on this phone.
-          </StickyNote>
+          </CollapsibleNote>
         ) : null}
 
         {isLoading ? (
