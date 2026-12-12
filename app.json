@@ -57,7 +57,25 @@
         }
       ],
       "expo-speech-recognition",
-      "expo-camera"
+      "expo-camera",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "QuickAdd",
+              "label": "Pin an entry",
+              "description": "Quickly pin a new entry in Pennywise",
+              "minWidth": "110dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal",
+              "previewImage": "./assets/images/quick-add-widget-preview.png"
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
