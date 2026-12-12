@@ -11,8 +11,8 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 > Your money, your story, your little financial journal. ✨
 
 <p align="center">
-  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6b4a7201-328e-48ca-91ae-2f11902df395">
-    <img src="https://img.shields.io/badge/Download-Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the latest Android APK" />
+  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/acaa6ba6-29bd-4386-9360-be6f2e8c038d">
+    <img src="https://img.shields.io/badge/Download-v2%20Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the Pennywise v2 Android APK" />
   </a>
 </p>
 
@@ -507,11 +507,11 @@ npx expo start -c
 
 ## 📦 EAS Builds
 
-### Latest APK
+### Latest APK (v2.0.0)
 
 Download the newest Android build from EAS:
 
-**[⬇ Download the latest Android APK →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6b4a7201-328e-48ca-91ae-2f11902df395)**
+**[⬇ Download Pennywise v2 for Android →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/acaa6ba6-29bd-4386-9360-be6f2e8c038d)**
 
 Open the link on an Android device, download the APK, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
 
