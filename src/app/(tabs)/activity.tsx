@@ -98,10 +98,13 @@ export default function ActivityScreen() {
   const groups = useMemo(() => {
     const seenTransactionCreations = new Set<string>()
     const events = [...(data?.items ?? [])]
+      // The API orders events by when they happened in the ledger (occurredAt),
+      // which is the entry's date for a backdated entry and the action time for
+      // edits/archives. Keep that order so the day headings stay chronological.
       .sort(
         (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
-          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+          new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime() ||
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       )
       .filter((event) => {
         if (
@@ -239,7 +242,7 @@ export default function ActivityScreen() {
                         {event.description || 'Ledger event'}
                       </AppText>
                       <AppText variant="caption" tone="faint" style={{ fontSize: 10.5 }}>
-                        {formatDateTime(event.createdAt)}
+                        {formatDateTime(event.occurredAt)}
                       </AppText>
                     </View>
                   </View>
