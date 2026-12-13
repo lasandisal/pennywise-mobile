@@ -67,7 +67,6 @@ What makes it different:
 - [Project Structure](#-project-structure)
 - [Getting Started](#-getting-started)
 - [EAS Builds](#-eas-builds)
-- [Known Limitations](#known-limitations)
 - [Design Philosophy](#-design-philosophy)
 - [Storage & Authentication](#-storage--authentication)
 - [Development Commands](#-development)
@@ -522,7 +521,7 @@ npx expo start -c
 
 Release page: **[v2.0.0-preview6](https://github.com/lasandisal/pennywise-mobile/releases/tag/v2.0.0-preview6)**
 
-**Before installing:** read the quick limitations note — **[Markdown](./LIMITATIONS.md)** · **[plain text](./LIMITATIONS.txt)**. It covers Android, iOS, and other platform limits. This is an internal preview APK (`versionCode 6`), not a store release.
+**Before installing:** read the quick **[Limitations — Android, iOS, and other platforms](./LIMITATIONS.md)** note. This is an internal preview APK (`versionCode 6`), not a store release.
 
 Open the APK link on an Android device, download it, and install it. Android may ask you to allow installs from your browser or file manager. The APK is attached to the GitHub Release, so it stays available even if the Expo build page changes.
 
@@ -545,17 +544,6 @@ npx eas-cli@latest build --platform android --profile production
 ```
 
 The `production` profile is for store distribution and produces the Android store artifact. EAS build profiles and signing credentials are configured in `eas.json` and the Expo project. Icon, splash-screen, permission, and native dependency changes require a new native build. This repository does not currently configure EAS Update, so standalone installs do not receive JavaScript changes automatically.
-
----
-
-## ⚠️ Known Limitations
-
-The full quick-reference file is **[LIMITATIONS.md](./LIMITATIONS.md)**, with a **[plain-text quick file](./LIMITATIONS.txt)** for reading away from GitHub. The short version:
-
-- **Android** — the APK is sideloaded, not a Play Store release. The quick-add widget is a 2×2 Android-only widget; if the picker will not place it, use **Settings → Quick-add widget → Add the quick-add widget**. The ledger lock needs a device biometric or passcode. Reminders and envelope alerts are local notifications and may be delayed by battery optimisation or Do Not Disturb.
-- **iOS** — there is no iOS build in this release. The Android APK cannot be installed on an iPhone or iPad, and the current widget implementation is Android-only.
-- **Web and desktop** — the web export is for layout and flow checks. It does not include the native widget, ledger lock, local notifications, receipt camera, or native speech recognition.
-- **General** — sign-in, cloud sync, receipt parsing, and voice parsing need the separate Pennywise API. Offline writes queue on the phone, but signing out with pending writes can discard them. Currency conversion uses local reference rates, not live bank rates. There is no automated end-to-end test suite; verification is type-checking, linting, and Expo exports.
 
 ---
 
