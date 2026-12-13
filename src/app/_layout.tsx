@@ -55,6 +55,11 @@ if (Platform.OS !== 'web') {
   })
 }
 
+type PendingNotification = {
+  type: 'new' | 'budgets'
+  userId: string
+}
+
 function RootNavigator() {
   const { user, initialising } = useAuth()
   const { checking: lockChecking, locked } = useAppLock()
@@ -62,35 +67,37 @@ function RootNavigator() {
   const pathname = usePathname()
   const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
   const handledNotificationRef = useRef<string | null>(null)
+  const [pendingNotification, setPendingNotification] =
+    useState<PendingNotification | null>(null)
   const [pendingQuickAdd, setPendingQuickAdd] = useState(false)
 
+  // Capture a tapped notification as soon as the navigator exists. The response
+  // is kept pending until the saved session is restored and the ledger seal is
+  // open; navigating straight from the response can land behind the lock modal
+  // or be lost while auth is still loading.
   useEffect(() => {
-    if (Platform.OS === 'web' || initialising || isRestoringCache) return
+    if (Platform.OS === 'web') return
 
     let active = true
     const handleResponse = (response: Notifications.NotificationResponse) => {
       const notification = response.notification
       const data = notification.request.content.data
       const type = data?.type
+      const userId = typeof data?.userId === 'string' ? data.userId : null
 
       if (
         (type !== EVENING_REMINDER_TYPE && type !== BUDGET_ALERT_TYPE) ||
+        !userId ||
         handledNotificationRef.current === notification.request.identifier
       ) {
         return
       }
 
       handledNotificationRef.current = notification.request.identifier
-      if (user && data?.userId === user.id) {
-        if (type === BUDGET_ALERT_TYPE) {
-          router.push('/budgets')
-        } else {
-          router.push({
-            pathname: '/new',
-            params: { mode: 'manual' },
-          })
-        }
-      }
+      setPendingNotification({
+        type: type === BUDGET_ALERT_TYPE ? 'budgets' : 'new',
+        userId,
+      })
       void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) =>
         console.error('Could not clear the handled notification.', error),
       )
@@ -98,19 +105,60 @@ function RootNavigator() {
 
     const subscription =
       Notifications.addNotificationResponseReceivedListener(handleResponse)
-    void Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
+
+    // A cold start may already hold the tap response. Read it after the first
+    // paint so the native module and the navigator are ready.
+    const timer = setTimeout(() => {
+      try {
+        const response = Notifications.getLastNotificationResponse()
         if (active && response) handleResponse(response)
-      })
-      .catch((error: unknown) =>
-        console.error('Could not read the opened notification.', error),
-      )
+      } catch (error) {
+        console.error('Could not read the opened notification.', error)
+      }
+    }, 0)
 
     return () => {
       active = false
+      clearTimeout(timer)
       subscription.remove()
     }
-  }, [initialising, isRestoringCache, user])
+  }, [])
+
+  useEffect(() => {
+    if (!pendingNotification) return
+    if (initialising || isRestoringCache || !user || lockChecking || locked) return
+
+    // Wait a moment after the seal opens so the full-screen lock modal can
+    // dismiss before the entry page is pushed.
+    const timer = setTimeout(() => {
+      const target = pendingNotification
+      setPendingNotification(null)
+
+      if (target.userId !== user.id) return
+
+      if (target.type === 'budgets') {
+        if (pathname !== '/budgets') router.push('/budgets')
+        return
+      }
+
+      if (pathname !== '/new') {
+        router.push({
+          pathname: '/new',
+          params: { mode: 'manual' },
+        })
+      }
+    }, 300)
+
+    return () => clearTimeout(timer)
+  }, [
+    initialising,
+    isRestoringCache,
+    locked,
+    lockChecking,
+    pathname,
+    pendingNotification,
+    user,
+  ])
 
   // The Android home-screen widget asks for a fresh entry by opening
   // `pennywise://new?source=widget`. Expo Router can lose that initial URL while
