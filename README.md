@@ -519,9 +519,11 @@ npx expo start -c
 
 Download the newest Android build from EAS:
 
-**[⬇ Download Pennywise v2 for Android →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/f798151d-bf0d-462e-a193-18ddd420dcdc)**
+**[⬇ Download Pennywise v2 for Android →](https://expo.dev/artifacts/eas/fMJW1M4Y1ZZ9T-74-Nn79M23otRA0wQMCQQk2SyLtTQ.apk)**
 
-Open the link on an Android device, download the APK, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
+Build details: [EAS build `f798151d`](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/f798151d-bf0d-462e-a193-18ddd420dcdc) · versionCode `6`.
+
+Open the direct APK link on an Android device, download it, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
 
 ### Internal Android APK for device testing
 
