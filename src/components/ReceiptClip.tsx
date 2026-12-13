@@ -12,6 +12,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import * as ImagePicker from 'expo-image-picker'
 
 import { ApiError, api } from '@/api/client'
+import { useAppLock } from '@/context/AppLockContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
@@ -34,6 +35,7 @@ interface ReceiptClipProps {
 }
 
 export function ReceiptClip({ onParsed }: ReceiptClipProps) {
+  const { suspendAutoLock } = useAppLock()
   const { display, options } = useCurrency()
   const isOnline = useOnline()
   const [cameraPermission, requestCameraPermission] = useCameraPermissions()
@@ -166,6 +168,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
   /** Pick an existing photo from the device gallery. */
   const pickFromGallery = useCallback(async () => {
     console.info('[Pennywise][receipt] gallery picker opened')
+    const releaseAutoLock = suspendAutoLock()
     try {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync()
       console.info('[Pennywise][receipt] gallery permission result', {
@@ -209,8 +212,10 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     } catch (caught) {
       logFailure('gallery selection', caught)
       setError('Could not choose or read that photo. Try another one.')
+    } finally {
+      releaseAutoLock()
     }
-  }, [processImage])
+  }, [processImage, suspendAutoLock])
 
   /** Capture a photo with the device camera (or request permission first). */
   const capturePhoto = useCallback(async () => {
@@ -218,6 +223,7 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
       permissionGranted: cameraPermission?.granted === true,
       cameraReady,
     })
+    const releaseAutoLock = suspendAutoLock()
     try {
       if (!cameraPermission?.granted) {
         const next = await requestCameraPermission()
@@ -229,8 +235,8 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
         if (!next.granted) {
           console.warn('[Pennywise][receipt] camera permission denied')
           setError('Camera permission is required to take a photo.')
+          return
         }
-        return
       }
 
       if (!cameraReady || !cameraRef.current) {
@@ -264,8 +270,16 @@ export function ReceiptClip({ onParsed }: ReceiptClipProps) {
     } catch (caught) {
       logFailure('camera capture', caught)
       setError('Could not capture the photo. Try again.')
+    } finally {
+      releaseAutoLock()
     }
-  }, [cameraPermission?.granted, cameraReady, processImage, requestCameraPermission])
+  }, [
+    cameraPermission?.granted,
+    cameraReady,
+    processImage,
+    requestCameraPermission,
+    suspendAutoLock,
+  ])
 
   const cameraGranted = cameraPermission?.granted === true
   const cameraPermanentlyDenied =

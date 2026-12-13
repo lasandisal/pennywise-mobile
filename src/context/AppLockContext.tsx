@@ -28,6 +28,14 @@ import {
   setAppLockPreference,
 } from '@/utils/appLock'
 
+/**
+ * A camera/gallery picker or speech session can hold the app in the background
+ * while the reader is still in the middle of an entry. Keep the ledger open for
+ * that flow, but do not let a genuinely abandoned background trip the lock
+ * indefinitely.
+ */
+const AUTO_LOCK_SUPPRESSION_GRACE_MS = 5 * 60 * 1000
+
 interface AppLockContextValue {
   /** The account preference. The lock can only actually engage when `available`. */
   enabled: boolean
@@ -43,6 +51,12 @@ interface AppLockContextValue {
   setEnabled: (next: boolean) => Promise<boolean>
   unlock: () => Promise<boolean>
   lockNow: () => void
+  /**
+   * Keep the ledger open while the app deliberately hands control to a system
+   * surface (camera/gallery picker, permission prompt, speech recogniser).
+   * Returns an idempotent release function.
+   */
+  suspendAutoLock: () => () => void
   clearFeedback: () => void
 }
 
@@ -68,6 +82,8 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   const enabledRef = useRef(false)
   const availableRef = useRef(false)
   const loadedUserRef = useRef<string | null>(null)
+  const autoLockSuspensionsRef = useRef(0)
+  const suppressedBackgroundAtRef = useRef<number | null>(null)
 
   const updateLocked = useCallback((next: boolean) => {
     lockedRef.current = next
@@ -233,6 +249,17 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     updateLocked(true)
   }, [available, enabled, updateLocked, user])
 
+  const suspendAutoLock = useCallback(() => {
+    autoLockSuspensionsRef.current += 1
+    let released = false
+
+    return () => {
+      if (released) return
+      released = true
+      autoLockSuspensionsRef.current = Math.max(0, autoLockSuspensionsRef.current - 1)
+    }
+  }, [])
+
   const clearFeedback = useCallback(() => {
     setError(null)
     setNotice(null)
@@ -328,6 +355,14 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
 
       if (next === 'background') {
         wasBackgroundRef.current = true
+        // A camera/gallery picker, permission dialog, or speech recogniser can
+        // briefly move the app to the background. That is part of the current
+        // entry flow, not the reader leaving the ledger, so do not seal it.
+        if (autoLockSuspensionsRef.current > 0) {
+          suppressedBackgroundAtRef.current = Date.now()
+          return
+        }
+        suppressedBackgroundAtRef.current = null
         if (user && enabledRef.current && availableRef.current) {
           setError(null)
           updateLocked(true)
@@ -337,7 +372,16 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
 
       if (next === 'active') {
         const returningFromBackground = wasBackgroundRef.current
+        const suppressedSince = suppressedBackgroundAtRef.current
+        const longSuppressedBackground =
+          returningFromBackground &&
+          suppressedSince !== null &&
+          Date.now() - suppressedSince >= AUTO_LOCK_SUPPRESSION_GRACE_MS
+
         wasBackgroundRef.current = false
+        suppressedBackgroundAtRef.current = null
+
+        if (autoLockSuspensionsRef.current > 0 && !longSuppressedBackground) return
 
         void refreshSupport().then((support) => {
           if (!support.available) {
@@ -349,9 +393,10 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
             returningFromBackground &&
             user &&
             enabledRef.current &&
-            lockedRef.current &&
+            (lockedRef.current || longSuppressedBackground) &&
             !authInFlightRef.current
           ) {
+            if (!lockedRef.current) updateLocked(true)
             setPromptNonce((value) => value + 1)
           }
         })
@@ -393,6 +438,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
       setEnabled,
       unlock,
       lockNow,
+      suspendAutoLock,
       clearFeedback,
     }),
     [
@@ -408,6 +454,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
       setEnabled,
       unlock,
       lockNow,
+      suspendAutoLock,
       clearFeedback,
     ],
   )

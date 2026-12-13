@@ -14,6 +14,7 @@ import type {
 } from 'expo-speech-recognition'
 
 import { ApiError, api } from '@/api/client'
+import { useAppLock } from '@/context/AppLockContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useOnline } from '@/hooks/useOnline'
 import type { ReceiptDraft } from '@/types'
@@ -43,6 +44,7 @@ function loadSpeechModule(): SpeechModule | null {
 const speechModule = loadSpeechModule()
 
 export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => void }) {
+  const { suspendAutoLock } = useAppLock()
   const { display, options } = useCurrency()
   const isOnline = useOnline()
   const [available, setAvailable] = useState<boolean | null>(null)
@@ -54,6 +56,12 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
   const [draft, setDraft] = useState<ReceiptDraft | null>(null)
 
   const sessionText = useRef('')
+  const speechLockReleaseRef = useRef<(() => void) | null>(null)
+
+  const releaseSpeechLock = useCallback(() => {
+    speechLockReleaseRef.current?.()
+    speechLockReleaseRef.current = null
+  }, [])
 
   const isSupported = (code: string) => code.toUpperCase() in options
   const logFailure = (stage: string, caught: unknown) => {
@@ -104,6 +112,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
 
     const endSub = speechModule.addListener('end', () => {
       console.info('[Pennywise][voice] speech recognition ended')
+      releaseSpeechLock()
       setRecordState('idle')
     })
 
@@ -131,6 +140,7 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
           code: event.error,
           message: event.message,
         })
+        releaseSpeechLock()
         setRecordState('idle')
         if (event.error === 'no-speech') {
           setError('No speech was detected. Try speaking again or type below.')
@@ -145,13 +155,14 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       endSub.remove()
       resultSub.remove()
       errorSub.remove()
+      releaseSpeechLock()
       try {
         speechModule.abort()
       } catch {
         // Already inactive.
       }
     }
-  }, [])
+  }, [releaseSpeechLock])
 
   const parseTranscript = useCallback(
     async (spoken: string) => {
@@ -213,11 +224,18 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
       return
     }
 
+    // The microphone permission and speech recogniser are system surfaces. Hold
+    // the auto-lock until the recogniser ends so returning to the form does not
+    // raise the ledger seal over an entry that was already open.
+    releaseSpeechLock()
+    speechLockReleaseRef.current = suspendAutoLock()
+
     try {
       const permission = await speechModule.requestPermissionsAsync()
       if (!permission.granted) {
         console.warn('[Pennywise][voice] microphone permission denied')
         setError('Microphone access was denied. Type your sentence below instead.')
+        releaseSpeechLock()
         setRecordState('idle')
         return
       }
@@ -230,9 +248,10 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     } catch (caught) {
       logFailure('starting speech recognition', caught)
       setError('Could not start the microphone. Type your sentence below instead.')
+      releaseSpeechLock()
       setRecordState('idle')
     }
-  }, [nativeAvailable, transcript])
+  }, [nativeAvailable, releaseSpeechLock, suspendAutoLock, transcript])
 
   const stopListening = useCallback(() => {
     if (!speechModule) return
@@ -241,8 +260,9 @@ export function VoiceClip({ onParsed }: { onParsed: (draft: ReceiptDraft) => voi
     } catch {
       // Already stopped.
     }
+    releaseSpeechLock()
     setRecordState('idle')
-  }, [])
+  }, [releaseSpeechLock])
 
   const clearTranscript = useCallback(() => {
     stopListening()
