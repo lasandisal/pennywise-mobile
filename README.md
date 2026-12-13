@@ -11,7 +11,7 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 > Your money, your story, your little financial journal. ✨
 
 <p align="center">
-  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6df630f8-d3cb-41c9-8478-8ec963dc9002">
+  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/5e017dd4-d76e-43a8-b5c6-ce92bd488c4e">
     <img src="https://img.shields.io/badge/Download-v2%20Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the Pennywise v2 Android APK" />
   </a>
 </p>
@@ -43,6 +43,7 @@ What makes it different:
 - **Spending and saving live together** — the ledger covers everyday income and expenses, while the Vault tracks savings and investments: what you put in, what they are worth now, withdrawals, and archived holdings.
 - **No form-filling if you don't want to** — scan a receipt or speak an entry, and Pennywise extracts the amount, merchant, category, date and note into a draft you review before saving.
 - **A reminder that opens the page** — turn on one daily evening notification at a time you choose; tapping it takes you straight to a blank entry, so recording takes seconds.
+- **A quick-add page on the home screen** — on Android, pin the vintage Pennywise widget from Settings. One tap on the widget opens a blank entry, even after a cold start or while the ledger is sealed.
 - **A paper envelope for every category** — set a monthly limit per category and watch it fill from your cached spending. Pennywise nudges you once at 80% and once at 100%, even when you are offline.
 - **A monthly letter, not a dashboard** — the top category, the biggest single expense, and savings against last month are written into a handwritten page from the entries already on your phone. No AI call, so it reads the same offline.
 - **A sealed ledger** — when the app opens or returns from the background, Face ID, a fingerprint, or the phone passcode unlocks it. The vintage lock screen keeps every page covered, and the per-account preference can be turned off under Settings.
@@ -186,6 +187,7 @@ The Settings screen (`src/app/(tabs)/settings.tsx`) has preference and account c
 
 - **Display currency** — Choose how amounts are shown across all pages (USD, EUR, GBP, LKR, INR, AUD, CAD, SGD). The choice is saved in SecureStore and stays selected until changed. Changing display currency does **not** rewrite stored amounts; entries are converted for display using the app's local reference rates.
 - **Lock this ledger** — On by default when the phone can authenticate. A vintage sealed page covers the journal whenever the app opens with a restored session or returns from the background, and the phone is asked for Face ID, a fingerprint, or the device passcode. Turning the lock on confirms the check first; turning it off is immediate. **Lock the ledger now** lets you try the seal on demand. The preference is kept per account in SecureStore, and no face, fingerprint, or passcode data is ever stored by Pennywise.
+- **Quick-add widget (Android)** — **Add the quick-add widget** opens the launcher's pin prompt for the vintage Pennywise page. The widget opens `/new?source=widget`; if the app is restoring a session or still sealed, the request is replayed after sign-in and unlock. If the launcher does not support pinning from inside an app, the card explains how to add it from the home-screen widget picker.
 - **Evening check-in** — Optionally receive one local reminder each day. It is off by default; turning it on explains and requests notification permission, and the time can be changed (default **8:30 PM**). The selected clock time follows the phone's current time zone. Tapping the reminder opens the Type, Say, and Scan choices; voice or receipt details remain a draft until reviewed and saved. The preference is kept per account on this phone, and its scheduled reminder is canceled when you sign out. If Android cannot create Pennywise's notification category, the reminder uses Android's default category instead.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
 
@@ -374,6 +376,7 @@ This is a common point of confusion. Here is the distinction:
 | **Activity** | `/(tabs)/activity` | Read-only chronological event history |
 | **Settings** | `/(tabs)/settings` | Display currency, ledger lock, user profile, sign out |
 | **New Entry** | `/new` | Create or correct a transaction (modal) |
+| **Quick-add widget** | Android home screen | Vintage 2×2 page that opens `/new` after sign-in and unlock |
 
 ---
 
@@ -396,6 +399,7 @@ Pennywise is two deployables: the **Expo / React Native app** in this repository
 | Monthly letter | Local aggregation of TanStack Query month data | Top category, biggest expense, and savings comparison written into a handwritten page; no AI request or backend endpoint. |
 | Forms and validation | React Hook Form, Zod, `@hookform/resolvers` | Validates entry and authentication forms before submitting. |
 | Native features | `expo-camera`, `expo-image-picker`, `expo-speech-recognition`, `expo-notifications`, `expo-crypto`, `expo-local-authentication` | Receipt capture/gallery selection, native speech recognition, the daily evening reminder, transaction client IDs, and the device biometric/passcode check for the ledger lock. |
+| Android widget | `react-native-android-widget` | A 2×2 vintage quick-add page with a native deep link to `/new`; a Settings action opens the launcher's pin prompt. |
 | UI | React Native components, `StyleSheet`, `FlatList`, custom theme/components | Scrapbook presentation, lists, and custom bar visualizations. |
 | App state | React Context | Authentication, the app lock, selected display currency, and selected month. |
 | API client | `fetch` + typed API helpers | Authenticated requests to the Pennywise REST API, including timeout and session refresh handling. |
@@ -515,7 +519,7 @@ npx expo start -c
 
 Download the newest Android build from EAS:
 
-**[⬇ Download Pennywise v2 for Android →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/6df630f8-d3cb-41c9-8478-8ec963dc9002)**
+**[⬇ Download Pennywise v2 for Android →](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/5e017dd4-d76e-43a8-b5c6-ce92bd488c4e)**
 
 Open the link on an Android device, download the APK, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
 
