@@ -284,9 +284,9 @@ export default function DashboardScreen() {
 
           <AppText variant="bodySmall" style={{ maxWidth: 340 }}>
             {hasCompleteAllTimeTotal
-              ? `Income minus expenses across ${allTimeSummary.entryCount} active ${
+              ? `Income minus expenses across every month (${allTimeSummary.entryCount} active ${
                   allTimeSummary.entryCount === 1 ? 'entry' : 'entries'
-                }. The vault is kept separately.`
+                }). The vault is kept separately.`
               : isAllTimeError
                 ? 'Could not load every ledger page. Pull down to try again.'
                 : 'Gathering every active page of the ledger…'}
