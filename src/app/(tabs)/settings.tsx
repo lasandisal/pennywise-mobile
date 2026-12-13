@@ -41,6 +41,7 @@ import {
   setEveningReminderSettings,
   type EveningReminderSettings,
 } from '@/utils/eveningReminder'
+import { pinQuickAddWidget } from '@/utils/androidWidget'
 
 function dateForReminderTime(time: string) {
   const [hours, minutes] = time.split(':').map(Number)
@@ -83,6 +84,9 @@ export default function SettingsScreen() {
   const [reminderLoading, setReminderLoading] = useState(true)
   const [savingReminder, setSavingReminder] = useState(false)
   const [showReminderTimePicker, setShowReminderTimePicker] = useState(false)
+  const [pinningWidget, setPinningWidget] = useState(false)
+  const [widgetError, setWidgetError] = useState<string | null>(null)
+  const [widgetNotice, setWidgetNotice] = useState<string | null>(null)
 
   const handleCurrencyPress = useCallback(
     async (code: CurrencyCode) => {
@@ -99,6 +103,31 @@ export default function SettingsScreen() {
     },
     [display, setDisplay],
   )
+
+  const handlePinWidget = useCallback(async () => {
+    setPinningWidget(true)
+    setWidgetError(null)
+    setWidgetNotice(null)
+    try {
+      const accepted = await pinQuickAddWidget()
+      if (!accepted) {
+        setWidgetError(
+          'This launcher does not support adding a widget from inside Pennywise. Long-press an empty spot on the home screen, open Widgets, and choose Pennywise.',
+        )
+        return
+      }
+      setWidgetNotice(
+        'The launcher prompt is open. Choose “Add” to keep the quick-add page beside your apps.',
+      )
+    } catch (caught) {
+      console.error('Could not request the home-screen widget.', caught)
+      setWidgetError(
+        'Could not open the launcher prompt. Try adding the widget from your home screen’s widget picker.',
+      )
+    } finally {
+      setPinningWidget(false)
+    }
+  }, [])
 
   const initial = (user?.name ?? 'P').trim().charAt(0).toUpperCase()
   const rate = rates[display].toLocaleString('en-US', { maximumFractionDigits: 4 })
@@ -453,6 +482,48 @@ export default function SettingsScreen() {
             </StickyNote>
           ) : null}
         </PaperCard>
+
+        {/* ── Home-screen widget (Android) ───────────────────────── */}
+        {Platform.OS === 'android' ? (
+          <PaperCard
+            tape="gold"
+            tapePosition="top-right"
+            tapeLabel="on the home screen"
+            style={{ padding: spacing.xl, gap: spacing.md }}
+          >
+            <SectionHeader
+              title="Quick-add widget"
+              caption="pin a fresh entry beside your apps"
+              icon="pin"
+              iconTone="gold"
+            />
+
+            <AppText variant="bodySmall">
+              Add Pennywise’s small vintage page to your home screen. One tap opens a
+              new entry, even after the app has been closed.
+            </AppText>
+
+            <InkButton
+              variant="secondary"
+              icon="plus"
+              onPress={() => void handlePinWidget()}
+              disabled={pinningWidget}
+            >
+              {pinningWidget ? 'Opening the launcher…' : 'Add the quick-add widget'}
+            </InkButton>
+
+            {widgetNotice ? (
+              <StickyNote label="widget ready" tone="info">
+                {widgetNotice}
+              </StickyNote>
+            ) : null}
+            {widgetError ? (
+              <StickyNote label="widget not added" tone="warn">
+                {widgetError}
+              </StickyNote>
+            ) : null}
+          </PaperCard>
+        ) : null}
 
         {/* ── Evening reminder ──────────────────────────────────── */}
         <PaperCard

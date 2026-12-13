@@ -7,9 +7,10 @@
  */
 
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native'
-import { useEffect, useRef } from 'react'
-import { router, Stack } from 'expo-router'
+import { useEffect, useRef, useState } from 'react'
+import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import * as Linking from 'expo-linking'
 import * as Notifications from 'expo-notifications'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { useIsRestoring } from '@tanstack/react-query'
@@ -56,10 +57,12 @@ if (Platform.OS !== 'web') {
 
 function RootNavigator() {
   const { user, initialising } = useAuth()
-  const { checking: lockChecking } = useAppLock()
+  const { checking: lockChecking, locked } = useAppLock()
   const isRestoringCache = useIsRestoring()
+  const pathname = usePathname()
   const { isOnline, justReconnected, isBannerVisible } = useConnectionStatus()
   const handledNotificationRef = useRef<string | null>(null)
+  const [pendingQuickAdd, setPendingQuickAdd] = useState(false)
 
   useEffect(() => {
     if (Platform.OS === 'web' || initialising || isRestoringCache) return
@@ -108,6 +111,49 @@ function RootNavigator() {
       subscription.remove()
     }
   }, [initialising, isRestoringCache, user])
+
+  // The Android home-screen widget asks for a fresh entry by opening
+  // `pennywise://new?source=widget`. Expo Router can lose that initial URL while
+  // a saved session is still being restored, so keep it pending and replay it
+  // after sign-in and after the ledger seal has been opened.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+
+    let active = true
+    const handleUrl = (url: string | null) => {
+      if (!active || !url) return
+
+      const parsed = Linking.parse(url)
+      if (parsed.queryParams?.source !== 'widget') return
+      setPendingQuickAdd(true)
+    }
+
+    void Linking.getInitialURL()
+      .then(handleUrl)
+      .catch((error: unknown) =>
+        console.error('Could not read the opening link.', error),
+      )
+
+    const subscription = Linking.addEventListener('url', ({ url }) => handleUrl(url))
+    return () => {
+      active = false
+      subscription.remove()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!pendingQuickAdd) return
+    if (initialising || !user || lockChecking || locked) return
+
+    // Give Expo Router a moment to handle the warm-start deep link first. If the
+    // route is still not the entry form, this replay is the cold-start fallback.
+    const timer = setTimeout(() => {
+      setPendingQuickAdd(false)
+      if (pathname !== '/new') router.push('/new')
+    }, 300)
+
+    return () => clearTimeout(timer)
+  }, [initialising, locked, lockChecking, pathname, pendingQuickAdd, user])
 
   useEffect(() => {
     if (!justReconnected) return

@@ -66,10 +66,10 @@
               "name": "QuickAdd",
               "label": "Pin an entry",
               "description": "Quickly pin a new entry in Pennywise",
-              "minWidth": "110dp",
-              "minHeight": "40dp",
+              "minWidth": "140dp",
+              "minHeight": "110dp",
               "targetCellWidth": 2,
-              "targetCellHeight": 1,
+              "targetCellHeight": 2,
               "resizeMode": "horizontal",
               "previewImage": "./assets/images/quick-add-widget-preview.png"
             }
