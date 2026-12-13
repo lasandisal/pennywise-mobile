@@ -1,0 +1,36 @@
+PENNYWISE MOBILE - QUICK LIMITATIONS
+Internal preview APK (versionCode 6) - not a Play Store or App Store release.
+
+ANDROID
+- Sideload only. Android may ask you to allow installs from your browser/file manager.
+- The quick-add widget is Android-only, 2x2, and works best on Android 8+ launchers.
+  If the widget picker will not place it, use Settings > Quick-add widget.
+- Widget taps open a blank entry after sign-in and after the ledger is unlocked.
+- The ledger lock needs a device biometric or passcode.
+- Reminders and envelope alerts are local notifications. Battery optimisation,
+  Do Not Disturb, or a restricted channel can delay or hide them.
+- Receipt scanning and voice entry need the backend and a network connection.
+- Offline writes queue on the phone. Signing out with pending writes can discard them.
+- No EAS Update: install a new APK to receive JavaScript changes.
+
+IOS
+- There is no iOS build in this release. The Android APK will not install on iOS.
+- The current home-screen widget is Android-only; no iOS widget or Live Activity.
+- Face ID / Touch ID lock, notifications, camera, microphone, and speech have not
+  been verified in a shipped iOS build.
+- No TestFlight or App Store build is configured.
+
+WEB / DESKTOP
+- The web export is for layout and flow checks.
+- No native widget, ledger lock, local notifications, receipt camera,
+  or native speech recognition.
+- There is no native desktop app.
+
+GENERAL
+- Sign-in, sync, receipt parsing, and voice parsing need the separate Pennywise API.
+- Currency conversion uses local reference rates, not live bank rates.
+- The monthly letter and envelopes are local calculations, not financial advice.
+- No automated end-to-end test suite; checks are type-checking, linting, and exports.
+- The app is not a bank and does not move money or connect to bank accounts.
+
+The longer version is in LIMITATIONS.md.

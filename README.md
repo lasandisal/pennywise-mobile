@@ -11,7 +11,7 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 > Your money, your story, your little financial journal. ✨
 
 <p align="center">
-  <a href="https://expo.dev/accounts/lasandisal/projects/pennywise/builds/f798151d-bf0d-462e-a193-18ddd420dcdc">
+  <a href="https://expo.dev/artifacts/eas/fMJW1M4Y1ZZ9T-74-Nn79M23otRA0wQMCQQk2SyLtTQ.apk">
     <img src="https://img.shields.io/badge/Download-v2%20Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the Pennywise v2 Android APK" />
   </a>
 </p>
@@ -67,6 +67,7 @@ What makes it different:
 - [Project Structure](#-project-structure)
 - [Getting Started](#-getting-started)
 - [EAS Builds](#-eas-builds)
+- [Known Limitations](#known-limitations)
 - [Design Philosophy](#-design-philosophy)
 - [Storage & Authentication](#-storage--authentication)
 - [Development Commands](#-development)
@@ -517,13 +518,13 @@ npx expo start -c
 
 ### Latest APK (v2.0.0)
 
-Download the newest Android build from EAS:
-
 **[⬇ Download Pennywise v2 for Android →](https://expo.dev/artifacts/eas/fMJW1M4Y1ZZ9T-74-Nn79M23otRA0wQMCQQk2SyLtTQ.apk)**
 
-Build details: [EAS build `f798151d`](https://expo.dev/accounts/lasandisal/projects/pennywise/builds/f798151d-bf0d-462e-a193-18ddd420dcdc) · versionCode `6`.
+**Before installing:** read the quick limitations note — **[Markdown](./LIMITATIONS.md)** · **[plain text](./LIMITATIONS.txt)**. It covers Android, iOS, and other platform limits. This is an internal preview APK (`versionCode 6`), not a store release.
 
-Open the direct APK link on an Android device, download it, and install it. The project already has `eas.json` profiles; do not run `build:configure` again.
+Open the APK link on an Android device, download it, and install it. Android may ask you to allow installs from your browser or file manager. The project already has `eas.json` profiles; do not run `build:configure` again.
+
+If you received the preview hand-off file `Pennywise.apk`, it is the same APK. Its SHA-256 is `6A95AD38EC388E151EA8A41D69F5E87DB9B99EF1783E4BEC290F880D94720274`; you can verify the download with `Get-FileHash Pennywise.apk -Algorithm SHA256` on Windows or `shasum -a 256 Pennywise.apk` on macOS/Linux.
 
 ### Internal Android APK for device testing
 
@@ -542,6 +543,17 @@ npx eas-cli@latest build --platform android --profile production
 ```
 
 The `production` profile is for store distribution and produces the Android store artifact. EAS build profiles and signing credentials are configured in `eas.json` and the Expo project. Icon, splash-screen, permission, and native dependency changes require a new native build. This repository does not currently configure EAS Update, so standalone installs do not receive JavaScript changes automatically.
+
+---
+
+## ⚠️ Known Limitations
+
+The full quick-reference file is **[LIMITATIONS.md](./LIMITATIONS.md)**, with a **[plain-text quick file](./LIMITATIONS.txt)** for reading away from GitHub. The short version:
+
+- **Android** — the APK is sideloaded, not a Play Store release. The quick-add widget is a 2×2 Android-only widget; if the picker will not place it, use **Settings → Quick-add widget → Add the quick-add widget**. The ledger lock needs a device biometric or passcode. Reminders and envelope alerts are local notifications and may be delayed by battery optimisation or Do Not Disturb.
+- **iOS** — there is no iOS build in this release. The Android APK cannot be installed on an iPhone or iPad, and the current widget implementation is Android-only.
+- **Web and desktop** — the web export is for layout and flow checks. It does not include the native widget, ledger lock, local notifications, receipt camera, or native speech recognition.
+- **General** — sign-in, cloud sync, receipt parsing, and voice parsing need the separate Pennywise API. Offline writes queue on the phone, but signing out with pending writes can discard them. Currency conversion uses local reference rates, not live bank rates. There is no automated end-to-end test suite; verification is type-checking, linting, and Expo exports.
 
 ---
 
