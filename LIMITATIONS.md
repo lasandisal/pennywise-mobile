@@ -1,6 +1,6 @@
 # Pennywise Mobile — Known Limitations
 
-This is an internal preview build (`versionCode 6`), not a Play Store or App Store release. It is meant for testing the journal on a real Android phone.
+This is an internal preview build (`versionCode 8`), not a Play Store or App Store release. It is meant for testing the journal on a real Android phone.
 
 ## Android
 

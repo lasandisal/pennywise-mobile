@@ -11,7 +11,7 @@ Pennywise Mobile is the mobile application of Pennywise, designed to make managi
 > Your money, your story, your little financial journal. ✨
 
 <p align="center">
-  <a href="https://github.com/lasandisal/pennywise-mobile/releases/download/v2.0.0-preview6/Pennywise.apk">
+  <a href="https://github.com/lasandisal/pennywise-mobile/releases/download/v2.0.0-preview8/Pennywise.apk">
     <img src="https://img.shields.io/badge/Download-v2%20Android%20APK-803F46?style=for-the-badge&logo=android&logoColor=FFF9EF" alt="Download the Pennywise v2 Android APK" />
   </a>
 </p>
@@ -515,17 +515,17 @@ npx expo start -c
 
 ## 📦 EAS Builds
 
-### Latest APK (v2.0.0 preview, versionCode 6)
+### Latest APK (v2.0.0 preview, versionCode 8)
 
-**[⬇ Download Pennywise v2 for Android →](https://github.com/lasandisal/pennywise-mobile/releases/download/v2.0.0-preview6/Pennywise.apk)**
+**[⬇ Download Pennywise v2 for Android →](https://github.com/lasandisal/pennywise-mobile/releases/download/v2.0.0-preview8/Pennywise.apk)**
 
-Release page: **[v2.0.0-preview6](https://github.com/lasandisal/pennywise-mobile/releases/tag/v2.0.0-preview6)**
+Release page: **[v2.0.0-preview8](https://github.com/lasandisal/pennywise-mobile/releases/tag/v2.0.0-preview8)**
 
-**Before installing:** read the quick **[Limitations — Android, iOS, and other platforms](./LIMITATIONS.md)** note. This is an internal preview APK (`versionCode 6`), not a store release.
+**Before installing:** read the quick **[Limitations — Android, iOS, and other platforms](./LIMITATIONS.md)** note. This is an internal preview APK (`versionCode 8`), not a store release.
 
 Open the APK link on an Android device, download it, and install it. Android may ask you to allow installs from your browser or file manager. The APK is attached to the GitHub Release, so it stays available even if the Expo build page changes.
 
-Its SHA-256 is `6A95AD38EC388E151EA8A41D69F5E87DB9B99EF1783E4BEC290F880D94720274`; you can verify the download with `Get-FileHash Pennywise.apk -Algorithm SHA256` on Windows or `shasum -a 256 Pennywise.apk` on macOS/Linux.
+Its SHA-256 is `501342552128F1777EDBA4344BF62651A26FB8131EC6816B0AC9E1551C40284D`; you can verify the download with `Get-FileHash Pennywise.apk -Algorithm SHA256` on Windows or `shasum -a 256 Pennywise.apk` on macOS/Linux.
 
 ### Internal Android APK for device testing
 
