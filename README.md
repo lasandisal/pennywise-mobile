@@ -130,6 +130,11 @@ The dashboard (`src/app/(tabs)/index.tsx`) is the home screen. It shows:
 6. **Latest entries** — Up to 5 entries from the selected month, ordered by when they were recorded (newest first). Their transaction dates remain visible, including for backdated entries.
 7. **Floating "+" button** — Bottom-right. Opens the **New Entry** screen to pin a new transaction.
 
+<p align="center">
+  <img src="assets/images/screenshots/today-page.jpg" alt="Today's Page showing the all-time net card, monthly totals, and vault" width="280" />
+</p>
+<p align="center"><sub>Evidence: Today's Page with the all-time card ("across every month"), monthly figures, vault, and entry tabs.</sub></p>
+
 ### 4. Ledger — Every Entry
 
 The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management screen. It shows:
@@ -143,6 +148,11 @@ The Ledger (`src/app/(tabs)/transactions.tsx`) is the transaction management scr
 - **Undo** — Briefly available after archiving an entry.
 - **Offline** — Cached entries remain available. Creates, edits, archives, restores, and undo actions update the UI immediately and are queued in order. Pending entries show a waiting-to-sync state. The first page of archived entries is prefetched for offline restore; load more while online to cache older pages.
 - **Pull-to-refresh** to reload data.
+
+<p align="center">
+  <img src="assets/images/screenshots/ledger-offline.png" alt="Offline Ledger showing a waiting-to-sync entry and the offline banner" width="280" />
+</p>
+<p align="center"><sub>Evidence: the Ledger while offline, with the offline banner, cached entries, and a "WAITING TO SYNC" row.</sub></p>
 
 ### 5. Activity — Read-Only History
 
@@ -160,6 +170,11 @@ The Activity screen (`src/app/(tabs)/activity.tsx`) is a **read-only chronologic
 
 **Key difference from Ledger:** You cannot edit or delete anything in Activity. It is an immutable audit trail — a "chronological trail of every change in your ledger."
 
+<p align="center">
+  <img src="assets/images/screenshots/activity.png" alt="Activity timeline grouped by date, including an entry recorded while offline" width="280" />
+</p>
+<p align="center"><sub>Evidence: the read-only Activity timeline, grouped by date and including a queued offline entry.</sub></p>
+
 ### 6. New Entry — "Pin a new entry"
 
 The New Entry screen (`src/app/new.tsx`) is used for both creating and correcting entries:
@@ -171,6 +186,11 @@ The New Entry screen (`src/app/new.tsx`) is used for both creating and correctin
 - **Date & time pickers.**
 - **Optional note.**
 - **Submit** → React Hook Form validates with Zod, then converts the amount to integer minor units. A transaction mutation updates cached Ledger data immediately and sends the write to the backend or queues it while offline. After sync, transaction and activity queries are refreshed.
+
+<p align="center">
+  <img src="assets/images/screenshots/new-entry.png" alt="New Entry screen showing Type it, Say it, and Scan it choices" width="280" />
+</p>
+<p align="center"><sub>Evidence: the New Entry screen with the Type it, Say it, and Scan it choices.</sub></p>
 
 ### 7. Charts — Scrapbook of the Month
 
@@ -190,6 +210,13 @@ The Settings screen (`src/app/(tabs)/settings.tsx`) has preference and account c
 - **Quick-add widget (Android)** — **Add the quick-add widget** opens the launcher's pin prompt for the vintage Pennywise page. The widget opens `/new?source=widget`; if the app is restoring a session or still sealed, the request is replayed after sign-in and unlock. If the launcher does not support pinning from inside an app, the card explains how to add it from the home-screen widget picker.
 - **Evening check-in** — Optionally receive one local reminder each day. It is off by default; turning it on explains and requests notification permission, and the time can be changed (default **8:30 PM**). The selected clock time follows the phone's current time zone. Tapping the reminder opens the Type, Say, and Scan choices, even after a cold start or while the ledger is sealed; voice or receipt details remain a draft until reviewed and saved. The preference is kept per account on this phone, and its scheduled reminder is canceled when you sign out. If Android cannot create Pennywise's notification category, the reminder uses Android's default category instead.
 - **The one keeping this ledger** — Shows your name and email. **"Close the ledger"** signs you out and clears local data only when no writes are pending. If writes are waiting to sync, you must stay signed in or explicitly discard those device-only changes.
+
+<p align="center">
+  <img src="assets/images/screenshots/settings-lock.png" alt="Settings showing the ledger lock control, display currency picker, and account card" width="260" />
+  &nbsp;&nbsp;
+  <img src="assets/images/screenshots/settings-widget-reminder.png" alt="Settings showing the Android quick-add widget and evening check-in controls" width="260" />
+</p>
+<p align="center"><sub>Evidence: Settings for ledger lock and display currency (left), and the Android quick-add widget and evening check-in (right).</sub></p>
 
 ### 9. Budget Envelopes — The Envelope Drawer
 
